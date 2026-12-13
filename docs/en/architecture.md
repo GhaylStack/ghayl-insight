@@ -14,9 +14,9 @@ List pages contain up to 20 records.
 
 `Permissions.Insight.Records.View` · `Permissions.Insight.Records.Manage`
 
-The workspace is shared across the tenant. Grant these permissions only to people who may see all its records. Use a non-root tenant without impersonation.
+Use a non-root tenant without impersonation. Assign the role permissions and live grants for one active organizational unit. Reports start private. Sharing grants read access only to authorized viewers of that unit.
 
-PostgreSQL enforces uniqueness of the normalized code within a tenant. New records use version 0. After HTTP 409 fetch the latest version and review the intended operation before retrying.
+PostgreSQL enforces uniqueness of the normalized code per owner within the tenant. New records use version 0. After HTTP 409 fetch the latest version and review the intended operation before retrying.
 
 The API and DbMigrator share module registration. Apply migrations through DbMigrator. Use Contracts for cross-module references.
 

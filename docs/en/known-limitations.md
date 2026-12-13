@@ -4,9 +4,9 @@ Only posted OMR amounts in whole baisa count. Up to 1,000 rows, 64,000 input cha
 
 ## Access boundary
 
-The workspace is shared across the tenant. Grant these permissions only to people who may see all its records. Use a non-root tenant without impersonation.
+Use a non-root tenant without impersonation. Assign the role permissions and live grants for one active organizational unit. Reports start private. Sharing grants read access only to authorized viewers of that unit.
 
-A normalized record code is unique inside one tenant. The API returns paged lists. Inspect all pages before concluding a code is missing.
+A normalized record code is unique per owner within the tenant. The API returns paged lists. Inspect all pages before concluding a code is missing.
 
 ## Deployment decision
 

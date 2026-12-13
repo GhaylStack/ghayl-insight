@@ -12,17 +12,17 @@ Choose JUNE-26, start 2026-06-01 inclusive and end 2026-07-01 exclusive. Paste t
 
 Expect OMR 1.750. The chart shows each region’s share. Amounts are whole baisa from zero through one billion per row. The fixed metric posted-omr-v1 excludes drafts. Regions match exactly after trimming. Do not use commas inside fields. The input limit is 64,000 characters, 1,000 rows and 50 result groups.
 
-The stored report includes grouped sums, counts, filters and import time. Raw rows are discarded. Refresh with a new report code. Import time does not prove data freshness. No SQL, live connections, file parsing, refunds or currency conversion.
+The stored report includes grouped sums, counts, filters and import time. Raw rows are discarded. Choose Refresh source to create a new revision under the same code. Import time does not prove data freshness. No SQL, live connections, file parsing, refunds or currency conversion.
 
 ## Access and persistence
 
-Open `/insight` in the tenant dashboard. Grant `Permissions.Insight.Records.View` for listing, and also grant `Permissions.Insight.Records.Manage` to operators. GET and POST at `/api/v1/insight/records` enforce View and Manage respectively. Records are tenant-wide. Do not use this release for department-restricted data. Root access and writes while impersonating are rejected.
+Open `/insight` in the tenant dashboard. Grant `Permissions.Insight.Records.View` for listing, and also grant `Permissions.Insight.Records.Manage` to operators. GET requires View. POST requires both View and Manage. Use an active unit with matching organizational grants. Root and impersonated requests are denied. Only the owner can replace or share a report.
 
-Use 1–64 ASCII letters, digits, hyphens or underscores for codes. The service trims and uppercases codes. PostgreSQL enforces uniqueness per tenant. The dashboard lists 20 records per page. New records begin with request version 0. A duplicate or stale save returns 409. Refresh and review the current state before resubmitting. Dates follow Asia/Muscat.
+Use 1–64 ASCII letters, digits, hyphens or underscores for codes. The service trims and uppercases codes. PostgreSQL enforces uniqueness per owner and tenant. The dashboard lists 20 records per page. New records begin with request version 0. A duplicate or stale save returns 409. Refresh and review the current state before resubmitting. Dates follow Asia/Muscat.
 
 ## Deployment and checks
 
-Verify that the generated migration and snapshot for `InsightDbContext` are present in the PostgreSQL project. Review SQL for the new `insight` schema, Records table and tenant/code index. No backfill or starter rows are required. Back up each affected tenant database, rehearse restoration, then run DbMigrator with schema privileges on an isolated copy. Repeat the upgrade and confirm no pending changes. To roll back, stop writes, restore the backup with its matching application version and verify row counts before reopening.
+Verify that the generated migration and snapshot for `InsightDbContext` are present in the PostgreSQL project. Review SQL for the new `insight` schema, Records table and tenant/owner/code index. No backfill or starter rows are required. Back up each affected tenant database, rehearse restoration, then run DbMigrator with schema privileges on an isolated copy. Repeat the upgrade and confirm no pending changes. To roll back, stop writes, restore the backup with its matching application version and verify row counts before reopening.
 
 Run the Insight.Tests project, architecture tests and the dashboard tests under `tests/insight`. Browser permission tests mock API responses. Separately test two tenants with identical codes, simultaneous requests at one version and Arabic RTL at mobile width in both themes. This guide describes expected behavior. Live database, browser and migration acceptance are pending.
 
@@ -31,3 +31,15 @@ Run the HTTP suite against the isolated Testcontainers fixture. It creates two t
 ```sh
 dotnet test src/Tests/Integration.Tests/Integration.Tests.csproj -c Release --filter "FullyQualifiedName~ProductBoundaryTests"
 ```
+
+## Dashboard and source approval
+
+Select the unit before pasting. An authorized operator reviews and approves one extract for one unit. Never combine units in a file. The five fields have no unit identifier, so the server cannot detect misclassified input. The operator may supply the source time in Muscat. A missing time stays unknown. A SHA-256 fingerprint of the trimmed extract with LF line endings identifies its contents. Import time is server time.
+
+Select posted revenue (`posted-omr-v1`) or posted row count (`posted-count-v1`) to order the two tiles and choose the bar measure. Add an optional note and region. The saved period and region initialize both tiles. Apply temporary filters to both, or reset to the saved filters. Sharing authorizes the entire version, including other periods and regions in its daily aggregates. Filters do not restrict access. A report link grants no permission.
+
+Use the version list to reopen an earlier successful import as its owner. The menu covers the latest ten events. Validation failure on refresh preserves the previous result. The export contains only the current filtered regional aggregates, with quoted names, integer baisa, three decimal OMR places, dates, metric and fingerprint. Spreadsheet-sensitive leading characters receive an apostrophe. Keep downloaded files under your organization's retention policy. Revoking access does not erase prior downloads.
+
+## API
+
+Use the authenticated tenant client with base path `/api/v1/insight/records`. GET supports `page` and optional `reportId`. POST accepts `code`, `version`, `unitId`, `action` and `shared`. For `save` or `refresh`, provide `metric`, `dimension` set to `region`, `from`, `until`, `text` and optionally `note`, `region` and `sourceAt` with UTC offset. The `share` action only changes visibility. GET `/{id}?revision=1` reads the selected revision. GET `/{id}/csv?revision=1` requires the current revision. Both accept period and region filters. A 404 may mean access was withdrawn. A 422 indicates invalid input. Review the source before retrying.

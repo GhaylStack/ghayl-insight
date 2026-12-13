@@ -14,7 +14,7 @@ Use the prepared checkout with the generated solution and migration. Install .NE
 - Bash · `bash run-local.sh`
 - Dashboard default · `http://localhost:5174/insight` · Check the assigned port in Aspire.
 
-The workspace is shared across the tenant. Grant these permissions only to people who may see all its records. Use a non-root tenant without impersonation.
+Use a non-root tenant without impersonation. Assign the role permissions and live grants for one active organizational unit. Reports start private. Sharing grants read access only to authorized viewers of that unit.
 
 `Permissions.Insight.Records.View` · `Permissions.Insight.Records.Manage`
 

@@ -1,4 +1,7 @@
 using static Integration.Tests.Infrastructure.OrganizationScenario;
+using System.Security.Claims;
+using GhaylInsight.Framework.Shared.Constants;
+using GhaylInsight.Modules.Insight.Contracts.Authorization;
 using Finbuckle.MultiTenant;
 using Finbuckle.MultiTenant.Abstractions;
 using GhaylInsight.Framework.Shared.Multitenancy;
@@ -32,7 +35,8 @@ public sealed class ProductBoundaryTests(GhaylWebApplicationFactory factory)
         string tenantId = $"first-{suffix}";
         using var first = await ProvisionAsync(root, tenantId);
         using var second = await ProvisionAsync(root, $"other-{suffix}");
-        using var basic = await MemberAsync(first, tenantId);
+        var (memberClient, _) = await MemberAsync(first, tenantId);
+        using var basic = memberClient;
 
         var unit = await UnitAsync(first, await TypeAsync(first));
         var otherUnit = await UnitAsync(second, await TypeAsync(second));
@@ -92,6 +96,45 @@ public sealed class ProductBoundaryTests(GhaylWebApplicationFactory factory)
         (await first.GetStringAsync($"{Route}/{id}/csv?revision=2")).ShouldContain("500,0.500");
     }
 
+    [Fact]
+    public async Task SharingRequiresLiveUnitGrantAndNeverGrantsHistory()
+    {
+        using var root = await _auth.CreateRootAdminClientAsync();
+        string tenantId = $"scope-{Guid.NewGuid().ToString("N")[..8]}";
+        using var admin = await ProvisionAsync(root, tenantId);
+        var type = await TypeAsync(admin);
+        var unit = await UnitAsync(admin, type);
+        var other = await UnitAsync(admin, type);
+        var (client, userId) = await MemberAsync(admin, tenantId, true);
+        using var reader = client;
+        var grant = await PostIdAsync(admin, $"units/{unit}/grants", new
+        {
+            id = unit, userId, permission = InsightPermissions.View, includeDescendants = false,
+            validFromUtc = DateTimeOffset.UtcNow.AddDays(-1)
+        });
+        using var created = await admin.PostAsJsonAsync(Route, NewRecord("Muscat", unit));
+        created.EnsureSuccessStatusCode();
+        using var document = JsonDocument.Parse(await created.Content.ReadAsStringAsync());
+        var id = document.RootElement.GetProperty("id").GetGuid();
+        var link = $"{Route}?reportId={id}";
+        (await reader.GetStringAsync(link)).ShouldNotContain("Muscat");
+        (await admin.PostAsJsonAsync(Route, new { code = "P1", version = 1, unitId = unit, action = "share", shared = true }))
+            .EnsureSuccessStatusCode();
+        (await admin.PostAsJsonAsync(Route, new
+        {
+            code = "P2", unitId = other, shared = true, version = 0, action = "save", metric = "posted-omr-v1",
+            dimension = "region", from = "2026-06-01", until = "2026-07-01", text = "2026-06-02,Excluded,posted,OMR,7000"
+        })).EnsureSuccessStatusCode();
+        (await reader.GetStringAsync(Route)).ShouldNotContain("Excluded");
+        (await reader.GetStringAsync(link)).ShouldContain("Muscat");
+        (await reader.GetAsync($"{Route}/{id}?revision=1")).StatusCode.ShouldBe(HttpStatusCode.NotFound);
+        var download = $"{Route}/{id}/csv?revision=2";
+        (await reader.GetStringAsync(download)).ShouldContain("Muscat");
+        (await admin.PostAsync($"/api/v1/organizations/units/{unit}/grants/{grant}/revoke", null)).EnsureSuccessStatusCode();
+        (await reader.GetStringAsync(link)).ShouldNotContain("Muscat");
+        (await reader.GetAsync(download)).StatusCode.ShouldBe(HttpStatusCode.NotFound);
+    }
+
     private static object NewRecord(string label, Guid unitId = default) => new
     {
         unitId, code = "P1", version = 0, action = "save", from = "2026-06-01", until = "2026-07-01",
@@ -107,7 +150,7 @@ public sealed class ProductBoundaryTests(GhaylWebApplicationFactory factory)
         write.StatusCode.ShouldBe(status);
     }
 
-    private async Task<HttpClient> MemberAsync(HttpClient admin, string tenantId)
+    private async Task<(HttpClient Client, Guid Id)> MemberAsync(HttpClient admin, string tenantId, bool reader = false)
     {
         string name = "member" + Guid.NewGuid().ToString("N")[..10];
         string email = $"{name}@example.com";
@@ -126,7 +169,15 @@ public sealed class ProductBoundaryTests(GhaylWebApplicationFactory factory)
         var member = await users.FindByEmailAsync(email);
         member!.EmailConfirmed = true;
         (await users.UpdateAsync(member)).Succeeded.ShouldBeTrue();
-        return await _auth.CreateAuthenticatedClientAsync(email, TestConstants.DefaultPassword, tenantId);
+        if (reader)
+        {
+            var roles = scope.ServiceProvider.GetRequiredService<RoleManager<GhaylRole>>();
+            var role = new GhaylRole($"reader-{name}");
+            (await roles.CreateAsync(role)).Succeeded.ShouldBeTrue();
+            (await roles.AddClaimAsync(role, new Claim(ClaimConstants.Permission, InsightPermissions.View))).Succeeded.ShouldBeTrue();
+            (await users.AddToRoleAsync(member, role.Name!)).Succeeded.ShouldBeTrue();
+        }
+        return (await _auth.CreateAuthenticatedClientAsync(email, TestConstants.DefaultPassword, tenantId), Guid.Parse(member.Id));
     }
 
     private async Task<HttpClient> ProvisionAsync(HttpClient root, string tenantId)

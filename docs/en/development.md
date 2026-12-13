@@ -19,7 +19,7 @@ npm run lint --prefix clients/dashboard
 ## Make a change
 
 1. Start with a failing example in `src/Tests/Insight.Tests`.
-2. Keep tenant access and validation in the server module `Modules.Insight`. PostgreSQL enforces uniqueness of the normalized code within a tenant. New records use version 0. After HTTP 409 fetch the latest version and review the intended operation before retrying.
+2. Keep tenant access and validation in the server module `Modules.Insight`. PostgreSQL enforces uniqueness of the normalized code per owner within the tenant. New records use version 0. After HTTP 409 fetch the latest version and review the intended operation before retrying.
 3. Update the page, en-US and ar-OM strings together. Check keyboard navigation at phone width. `clients/dashboard/src/pages/insight.tsx`
 4. Use the three rows in the user guide. Confirm the draft is excluded and posted revenue totals OMR 1.750.
 
