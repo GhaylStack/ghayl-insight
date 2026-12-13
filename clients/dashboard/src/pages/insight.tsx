@@ -5,7 +5,7 @@ import { useAuth } from "@/auth/use-auth";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { ApiRequestError } from "@/lib/api-client";
-import { download, getRecords, readReport, saveRecord, type Period, type Report } from "@/api/insight";
+import { download, getRecords, readReport, saveRecord, type Details, type Period, type Report } from "@/api/insight";
 
 const panel = "grid min-w-0 gap-3 rounded-xl border border-[var(--color-border)] bg-[var(--color-card)] p-4";
 const subtle = "text-sm text-[var(--color-muted-foreground)]";
@@ -164,10 +164,74 @@ function Workspace({ scope, edit }: { scope: string; edit: boolean }) {
   );
 }
 
+function RevisionComparison({ before, after, revision, report }: {
+  before: Details; after: Details; revision: number; report: Report;
+}) {
+  const { t, i18n } = useTranslation("common");
+  if (before.from !== after.from || before.until !== after.until ||
+    (before.region ?? "") !== (after.region ?? "") || before.dimension !== after.dimension ||
+    before.metric !== after.metric || after.datasetVersion !== report.data.datasetVersion) {
+    return <p role="alert">{t("product.compareMismatch")}</p>;
+  }
+
+  const options: Intl.NumberFormatOptions = {
+    style: "currency", currency: "OMR", minimumFractionDigits: 3, maximumFractionDigits: 3,
+  };
+  const money = new Intl.NumberFormat(i18n.language, options);
+  const change = new Intl.NumberFormat(i18n.language, { ...options, signDisplay: "exceptZero" });
+  const rows = (data: Details) => data.groups.reduce((sum, group) => sum + group.count, 0);
+  const difference = (value: number) => value.toLocaleString(i18n.language, { signDisplay: "exceptZero" });
+  const previous = new Map(before.groups.map(g => [g.name, g]));
+  const current = new Map(after.groups.map(g => [g.name, g]));
+  const regions = [...new Set([...previous.keys(), ...current.keys()])].map(name => {
+    const old = previous.get(name);
+    const next = current.get(name);
+    return {
+      name, added: !old, removed: !next,
+      baisa: (next?.baisa ?? 0) - (old?.baisa ?? 0),
+      count: (next?.count ?? 0) - (old?.count ?? 0),
+    };
+  }).filter(g => g.baisa || g.count).sort((a, b) => Math.abs(b.baisa) - Math.abs(a.baisa));
+  return <section className={panel} aria-label={t("product.compare")} aria-live="polite">
+    <h3 className="font-semibold">{t("product.change")}</h3>
+    <p className={subtle}>{t("product.comparePeriod")} <bdi>{before.from}</bdi> · {t("product.until")} <bdi>{before.until}</bdi>
+      {before.region && <> · <bdi>{before.region}</bdi></>}</p>
+    <div className="grid gap-3 sm:grid-cols-2">
+      <div className="grid gap-1">
+        <span>{t("product.revenue")}</span>
+        <strong className="text-xl tabular-nums"><bdi>{change.format((after.totalBaisa - before.totalBaisa) / 1000)}</bdi></strong>
+      </div>
+      <div className="grid gap-1">
+        <span>{t("product.count")}</span>
+        <strong className="text-xl tabular-nums"><bdi>{difference(rows(after) - rows(before))}</bdi></strong>
+      </div>
+    </div>
+    <dl className="grid gap-2 text-sm">
+      {([[revision, before], [report.version, after]] as const).map(([version, data]) => (
+        <div key={version} className="flex flex-wrap justify-between gap-2 border-t border-[var(--color-border)] pt-2">
+          <dt>{version === revision ? t("product.selected") : t("product.latest")} · {version}</dt>
+          <dd><bdi>{money.format(data.totalBaisa / 1000)}</bdi> · {rows(data).toLocaleString(i18n.language)} {t("product.count")}</dd>
+        </div>
+      ))}
+    </dl>
+    {regions.length === 0 ? <p className={subtle}>{t("product.unchanged")}</p> :
+      <details>
+        <summary className="cursor-pointer">{t("product.regionChanges")} ({regions.length.toLocaleString(i18n.language)})</summary>
+        <ul className="mt-2 grid gap-2 text-sm">
+          {regions.map(g => <li key={g.name} className="flex flex-wrap justify-between gap-2 border-t border-[var(--color-border)] pt-2">
+            <span><bdi>{g.name}</bdi> {g.added ? t("product.added") : g.removed ? t("product.removed") : ""}</span>
+            <span><bdi>{change.format(g.baisa / 1000)}</bdi> · <bdi>{difference(g.count)}</bdi> {t("product.count")}</span>
+          </li>)}
+        </ul>
+      </details>}
+  </section>;
+}
+
 function Tiles({ report, scope }: { report: Report; scope: string }) {
   const { t, i18n } = useTranslation("common");
   const [filters, setFilters] = useState<Period>();
   const [revision, setRevision] = useState(report.version);
+  const [comparing, setComparing] = useState(false);
   const historical = revision !== report.version;
   const view = useQuery({
     queryKey: ["insight", scope, report.id, revision, filters],
@@ -183,9 +247,16 @@ function Tiles({ report, scope }: { report: Report; scope: string }) {
   const count = data?.groups.reduce((n, g) => n + g.count, 0) ?? 0;
   const byCount = data?.metric === "posted-count-v1";
   const compatible = data?.dimension === "region" && (byCount || data.metric === "posted-omr-v1");
+  const periodToCompare = comparing && historical && report.owned && compatible && !view.isError
+    ? { from: data.from, until: data.until, region: data.region ?? "" } : undefined;
+  const comparison = useQuery({
+    queryKey: ["insight", scope, report.id, "compare", revision, report.version, periodToCompare],
+    queryFn: () => readReport(report.id, report.version, periodToCompare),
+    enabled: !!periodToCompare, retry: false, gcTime: 0,
+  });
   const client = useQueryClient();
   const failed = file.error ?? view.error;
-  const denied = [file.error, view.error].some(error =>
+  const denied = [file.error, view.error, comparison.error].some(error =>
     error instanceof ApiRequestError && [401, 403, 404].includes(error.status));
   useEffect(() => {
     // Clear cached report names and unit labels before fetching the authorized list again.
@@ -195,12 +266,19 @@ function Tiles({ report, scope }: { report: Report; scope: string }) {
   return <>
     {report.refreshFailed && <p role="alert">{t("product.invalidRun")}</p>}
     {report.owned && <label>{t("product.history")}
-      <select className={select} value={revision} onChange={e => { setFilters(undefined); setRevision(Number(e.target.value)); }}>
+      <select className={select} value={revision} onChange={e => { setComparing(false); setFilters(undefined); setRevision(Number(e.target.value)); }}>
         <option value={report.version}>{t("product.latest")} · {report.version}</option>
         {report.history.filter(e => e.version !== report.version && ["refresh", "save"].includes(e.action)).map(e =>
           <option key={e.version} value={e.version}>{e.version} · {date.format(new Date(e.at))}</option>)}
       </select>
     </label>}
+    {historical && report.owned && compatible && !view.isError && <>
+      <Button variant="outline" className="justify-self-start" aria-expanded={comparing}
+        onClick={() => setComparing(!comparing)}>{t("product.compare")}</Button>
+      {comparing && (comparison.isError ? <p role="alert">{t("product.failure")}</p>
+        : comparison.isFetching || !comparison.data ? <p role="status">{t("product.loading")}</p>
+        : <RevisionComparison before={data} after={comparison.data} revision={revision} report={report} />)}
+    </>}
     {report.owned && report.history.length > 0 && <details>
       <summary className="cursor-pointer">{t("product.runs")}</summary>
       <ol className="grid gap-1 text-sm">

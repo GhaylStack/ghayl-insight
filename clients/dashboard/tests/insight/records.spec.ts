@@ -3,6 +3,77 @@ import { mockJsonResponse } from "../helpers/api-mocks";
 import { installShellMocks } from "../helpers/shell-mocks";
 import { seedAuthedSession, TEST_USER } from "../helpers/auth-seed";
 
+for (const language of ["en-US", "ar-OM"]) {
+  test(`owner compares authorized revisions over the same period ${language}`, async ({ page }, testInfo) => {
+    await page.setViewportSize({ width: language === "ar-OM" ? 375 : 1280, height: 900 });
+    await page.addInitScript(dark => localStorage.setItem("GhaylInsight.theme", dark ? "dark" : "light"), language === "ar-OM");
+    await seedAuthedSession(page, TEST_USER);
+    await installShellMocks(page);
+    await mockJsonResponse(page, "**/api/v1/identity/permissions**", ["Permissions.Insight.Records.View"]);
+    const before = {
+      from: "2026-06-01", until: "2026-07-01", metric: "posted-omr-v1", dimension: "region", region: null,
+      datasetVersion: "a".repeat(64), importedAt: "2026-07-02T00:00:00Z", totalBaisa: 1750, sourceRows: 3,
+      groups: [{ name: "Muscat", count: 2, baisa: 1250 }, { name: "ظفار", count: 1, baisa: 500 }],
+    };
+    const after = {
+      ...before, datasetVersion: "b".repeat(64), totalBaisa: 1550,
+      groups: [{ name: "Muscat", count: 3, baisa: 1550 }, { name: "Sohar", count: 1, baisa: 0 }],
+    };
+    const report = {
+      id: "one", code: "JUNE", version: 2, owned: true, shared: false,
+      history: [{ version: 1, at: before.importedAt, action: "save" }],
+      data: { ...after, region: "Sohar", totalBaisa: 0, groups: [after.groups[1]] },
+    };
+    let revoked = false;
+    let mismatched = false;
+    let comparisons = 0;
+    await page.route("**/api/v1/insight/records**", route => {
+      const url = new URL(route.request().url());
+      if (url.pathname.endsWith("/records")) return route.fulfill({ json: { units: [], items: revoked ? [] : [report] } });
+      if (url.searchParams.get("revision") === "1") return route.fulfill({ json: before });
+      comparisons++;
+      expect(url.searchParams.get("revision")).toBe("2");
+      expect(url.searchParams.get("region")).toBe("");
+      expect(url.searchParams.get("from")).toBe(before.from);
+      expect(url.searchParams.get("until")).toBe(before.until);
+      if (revoked) return route.fulfill({ status: 404, json: {} });
+      return route.fulfill({ json: mismatched ? { ...after, metric: "posted-count-v1" } : after });
+    });
+    await page.goto("/insight?culture=" + language);
+    const article = page.getByRole("article");
+    const label = language === "ar-OM" ? "مقارنة بالإصدار الحالي" : "Compare with current version";
+    const toggle = article.getByRole("button", { name: label });
+    await article.locator("select").selectOption("1");
+    await expect(toggle).toBeVisible();
+    expect(comparisons).toBe(0);
+    await toggle.press("Enter");
+    const summary = article.getByRole("region", { name: label });
+    const amount = new Intl.NumberFormat(language, { style: "currency", currency: "OMR", signDisplay: "exceptZero" });
+    await expect(summary.locator("strong").first()).toHaveText(amount.format(-0.2));
+    await expect(summary.locator("strong").last()).toHaveText((1).toLocaleString(language, { signDisplay: "exceptZero" }));
+    await summary.locator("summary").press("Enter");
+    const lines = summary.getByRole("listitem");
+    await expect(lines).toHaveCount(3);
+    await expect(lines.first()).toContainText("ظفار");
+    await expect(lines.first()).toContainText(amount.format(-0.5));
+    await expect(lines.nth(1)).toContainText(amount.format(0.3));
+    await expect(lines.last()).toContainText("Sohar");
+    await expect(article.getByText(/CSV/)).toHaveCount(0);
+    expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+    await summary.screenshot({ path: testInfo.outputPath("comparison.png") });
+    await toggle.click();
+    await expect(summary).toHaveCount(0);
+    mismatched = true;
+    await toggle.click();
+    await expect(article.getByRole("alert")).toBeVisible();
+    await expect(summary).toHaveCount(0);
+    await toggle.click();
+    revoked = true;
+    await toggle.click();
+    await expect(article).toHaveCount(0);
+  });
+}
+
 for (const language of ["ar-OM", "en-US"]) {
   test(`unsupported source definition blocks both tiles and download ${language}`, async ({ page }) => {
     await seedAuthedSession(page, TEST_USER);
@@ -66,6 +137,7 @@ for (const width of [375, 768, 1280]) {
         });
         await page.goto("/insight?culture=" + language);
         const article = page.getByRole("article").filter({ hasText: "JUNE" });
+        await expect(article.locator("select,button[aria-expanded]")).toHaveCount(0);
         await expect(article.getByRole("row")).toHaveCount(3);
         await expect(article.getByRole("alert")).toHaveText(language === "ar-OM"
           ? "تعذّر الاستيراد. بقيت النتائج السابقة." : "Invalid import. Previous results retained.");
