@@ -1,3 +1,4 @@
+using GhaylInsight.Modules.Auditing.Contracts;
 using GhaylInsight.Modules.Organizations.Contracts;
 using Asp.Versioning;
 using GhaylInsight.Framework.Persistence;
@@ -41,6 +42,7 @@ public sealed class InsightModule : IModule
         var versions = endpoints.NewApiVersionSet().HasApiVersion(new ApiVersion(1)).ReportApiVersions().Build();
         var group = endpoints.MapGroup("api/v{version:apiVersion}/insight")
             .WithTags("Insight")
+            .NoAuditBody()
             .WithApiVersionSet(versions)
             .RequireAuthorization();
         group.AddEndpointFilter(async (context, next) =>

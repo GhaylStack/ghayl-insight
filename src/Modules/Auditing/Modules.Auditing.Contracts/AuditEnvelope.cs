@@ -19,8 +19,8 @@ public sealed class AuditEnvelope : IAuditEvent
     public string? UserId { get; }
     public string? UserName { get; }
 
-    public string? TraceId { get; }
-    public string? SpanId { get; }
+    public string? TraceId { get; init; }
+    public string? SpanId { get; init; }
     public string? CorrelationId { get; }
     public string? RequestId { get; }
     public string? Source { get; }

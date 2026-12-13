@@ -1,4 +1,5 @@
 using GhaylInsight.Modules.Auditing.Contracts;
+using GhaylInsight.Modules.Auditing.Persistence;
 using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
 using System.Diagnostics;
@@ -49,6 +50,11 @@ public sealed class AuditBackgroundWorker : BackgroundService
 
         try
         {
+            if (_dlq is FileAuditDlqSink files)
+            {
+                await files.ReconcileAsync(_sink, stoppingToken).ConfigureAwait(false);
+            }
+
             while (!stoppingToken.IsCancellationRequested)
             {
                 var (shouldContinue, newDelayTask) = await ProcessBatchCycleAsync(batch, delayTask, stoppingToken);
@@ -66,11 +72,12 @@ public sealed class AuditBackgroundWorker : BackgroundService
         }
         catch (Exception ex)
         {
-            // Background worker must not crash the host — log and let final flush attempt to save remaining items
-            _logger.LogError(ex, "Audit background worker crashed.");
+            // A failed DLQ handoff must fault the worker instead of silently ending consumption.
+            await FinalFlushAsync(batch).ConfigureAwait(false);
+            throw new InvalidOperationException("Audit pipeline stopped unexpectedly.", ex);
         }
 
-        await FinalFlushAsync(batch, stoppingToken);
+        await FinalFlushAsync(batch);
     }
 
     private async Task<(bool shouldContinue, Task delayTask)> ProcessBatchCycleAsync(
@@ -116,18 +123,28 @@ public sealed class AuditBackgroundWorker : BackgroundService
         }
     }
 
-    private async Task FinalFlushAsync(List<AuditEnvelope> batch, CancellationToken stoppingToken)
+    // One-shot hosts disable background polling until database creation has finished.
+    public Task DrainPendingAsync() => FinalFlushAsync(new List<AuditEnvelope>(_batchSize));
+
+    private async Task FinalFlushAsync(List<AuditEnvelope> batch)
     {
-        if (batch.Count > 0 && !stoppingToken.IsCancellationRequested)
+        // BackgroundService has cancelled its execution token. Use an independent deadline
+        // and drain both queues, including any in-flight batch interrupted during retry.
+        using var deadline = new CancellationTokenSource(TimeSpan.FromSeconds(15));
+        while (true)
         {
-            try
+            DrainAvailableItems(_publisher.SecurityReader, batch);
+            DrainAvailableItems(_publisher.Reader, batch);
+            if (batch.Count == 0) return;
+
+            if (!deadline.IsCancellationRequested)
             {
-                await FlushAsync(batch, stoppingToken).ConfigureAwait(false);
+                await FlushAsync(batch, deadline.Token).ConfigureAwait(false);
             }
-            // Best-effort: final flush failure should not propagate during shutdown
-            catch (Exception ex)
+            if (batch.Count != 0)
             {
-                _logger.LogError(ex, "Final audit flush failed.");
+                await _dlq.WriteAsync(batch, CancellationToken.None).ConfigureAwait(false);
+                batch.Clear();
             }
         }
     }
@@ -135,8 +152,7 @@ public sealed class AuditBackgroundWorker : BackgroundService
     /// <summary>
     /// Attempts to flush <paramref name="batch"/> via the primary sink with
     /// bounded exponential backoff. On exhaustion, hands the batch to the
-    /// dead-letter sink so events survive a Postgres outage. Always clears
-    /// <paramref name="batch"/> before returning so the caller can re-fill.
+    /// dead-letter sink so events survive a Postgres outage. Only removes events after a successful write or DLQ handoff.
     /// </summary>
     private async Task FlushAsync(List<AuditEnvelope> batch, CancellationToken ct)
     {
@@ -151,13 +167,13 @@ public sealed class AuditBackgroundWorker : BackgroundService
                 try
                 {
                     await _sink.WriteAsync(snapshot, ct).ConfigureAwait(false);
+                    batch.Clear();
                     AuditingTelemetry.Flushed.Add(snapshot.Length);
                     return;
                 }
                 catch (OperationCanceledException) when (ct.IsCancellationRequested)
                 {
-                    // Expected during shutdown — don't retry, don't DLQ. Items
-                    // are lost during forced termination; that's acceptable.
+                    // Leave batch intact for the independent shutdown drain.
                     return;
                 }
                 catch (Exception ex)
@@ -169,7 +185,8 @@ public sealed class AuditBackgroundWorker : BackgroundService
                     {
                         _logger.LogError(ex, "Audit sink failed after {Attempts} attempts; sending {Count} events to DLQ.",
                             attempt, snapshot.Length);
-                        await _dlq.WriteAsync(snapshot, ct).ConfigureAwait(false);
+                        await _dlq.WriteAsync(snapshot, CancellationToken.None).ConfigureAwait(false);
+                        batch.Clear();
                         return;
                     }
 
@@ -185,7 +202,6 @@ public sealed class AuditBackgroundWorker : BackgroundService
         }
         finally
         {
-            batch.Clear();
             AuditingTelemetry.FlushDurationMs.Record(sw.Elapsed.TotalMilliseconds);
         }
     }

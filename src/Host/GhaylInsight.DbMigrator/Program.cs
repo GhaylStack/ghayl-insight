@@ -260,8 +260,9 @@ try
     // `seed-demo` short-circuits this: it provisions its own demo tenants inline (Step 3 below).
     if (!cli.CatalogOnly && cli.Command != "seed-demo")
     {
-        var tenantStore = host.Services.GetRequiredService<IMultiTenantStore<AppTenantInfo>>();
-        var tenantService = host.Services.GetRequiredService<ITenantService>();
+        await using var operation = host.Services.CreateAsyncScope();
+        var tenantStore = operation.ServiceProvider.GetRequiredService<IMultiTenantStore<AppTenantInfo>>();
+        var tenantService = operation.ServiceProvider.GetRequiredService<ITenantService>();
 
         var allTenants = (await tenantStore.GetAllAsync().ConfigureAwait(false)).ToList();
         var tenants = string.IsNullOrEmpty(cli.Tenant)
@@ -341,6 +342,14 @@ catch (Exception ex)
 }
 finally
 {
+    // Background workers are removed before startup. Provisioning still publishes
+    // entity changes, so drain them while the service provider is alive.
+    if (cli.Command != "list-pending")
+    {
+        using var audits = ActivatorUtilities.CreateInstance<AuditBackgroundWorker>(host.Services);
+        await audits.DrainPendingAsync().ConfigureAwait(false);
+    }
+
     // Flush logging buffers + run host shutdown so the operator (and any
     // CI log collector) sees the final lines before the process exits.
     await host.StopAsync().ConfigureAwait(false);

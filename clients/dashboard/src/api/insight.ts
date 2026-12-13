@@ -4,12 +4,12 @@ const path = "/api/v1/insight/records";
 export type Period = { from: string; until: string; region: string };
 export type Details = Period & {
   importedAt: string; sourceAt: string | null; sourceRows: number; totalBaisa: number;
-  metric: string; datasetVersion: string; note: string | null;
+  metric: string; dimension: string; datasetVersion: string; note: string | null;
   groups: { name: string; count: number; baisa: number }[];
 };
 export type Report = {
   id: string; code: string; version: number; unitId: string; shared: boolean; owned: boolean;
-  data: Details; refreshFailed: boolean; history: { at: string; version: number; action: string }[];
+  data: Details; refreshFailed: boolean; history: { at: string; version: number; action: string; reason?: string; actorId: string }[];
 };
 export type Change = Pick<Report, "code" | "version" | "unitId" | "shared"> & {
   action: "save" | "refresh" | "share"; text?: string; from?: string; until?: string;

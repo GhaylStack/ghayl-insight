@@ -49,6 +49,7 @@ public sealed class RulesTests
 
     [Theory]
     [InlineData("2026-02-30,A,posted,OMR,1")]
+    [InlineData("2026-06-01,A,posted,OMR,1\0")]
     [InlineData("2026-06-01,A,posted,OMR,-1")]
     [InlineData("2026-06-01,A,draft,OMR,1.5")]
     [InlineData("2026-06-01,A,posted,OMR,1000000001")]

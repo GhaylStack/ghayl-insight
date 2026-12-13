@@ -50,6 +50,14 @@ function Workspace({ scope, edit }: { scope: string; edit: boolean }) {
   const mutation = useMutation({
     mutationFn: saveRecord,
     onSuccess: () => { setEditing(""); return client.invalidateQueries({ queryKey: ["insight", scope] }); },
+    onError: error => {
+      if (error instanceof ApiRequestError && [401, 403, 404].includes(error.status)) {
+        void client.resetQueries({ queryKey: ["insight", scope] });
+      } else if (error instanceof ApiRequestError && error.status === 422) {
+        // Keep the draft for correction and show the newly recorded failure.
+        void client.invalidateQueries({ queryKey: ["insight", scope, "list"] });
+      }
+    },
     retry: false, gcTime: 0,
   });
 
@@ -90,7 +98,7 @@ function Workspace({ scope, edit }: { scope: string; edit: boolean }) {
           : status === 400 || status === 422 ? t("product.invalid") : t("product.failure")}
       </p>}
       {mutation.isSuccess && <p role="status">{t("product.saved")}</p>}
-      {edit && !denied && !list.isError && <form className={panel} key={current?.id ?? "create"} onSubmit={submit}>
+      {edit && !denied && !list.isError && <form className={panel} key={current ? current.id + ":" + current.version : "create"} onSubmit={submit}>
         <h2 className="font-semibold">{current ? t("product.run") : t("product.save")}</h2>
         <p className={subtle}>{t("product.format")}</p>
         <div className="grid min-w-0 gap-3 sm:grid-cols-2">
@@ -174,6 +182,7 @@ function Tiles({ report, scope }: { report: Report; scope: string }) {
   });
   const count = data?.groups.reduce((n, g) => n + g.count, 0) ?? 0;
   const byCount = data?.metric === "posted-count-v1";
+  const compatible = data?.dimension === "region" && (byCount || data.metric === "posted-omr-v1");
   const client = useQueryClient();
   const failed = file.error ?? view.error;
   const denied = [file.error, view.error].some(error =>
@@ -192,6 +201,19 @@ function Tiles({ report, scope }: { report: Report; scope: string }) {
           <option key={e.version} value={e.version}>{e.version} · {date.format(new Date(e.at))}</option>)}
       </select>
     </label>}
+    {report.owned && report.history.length > 0 && <details>
+      <summary className="cursor-pointer">{t("product.runs")}</summary>
+      <ol className="grid gap-1 text-sm">
+        {report.history.map((event, index) => (
+          <li key={event.at + ":" + index}>
+            <bdi>{date.format(new Date(event.at))}</bdi> · {event.version} · {event.action === "invalid"
+              ? t(event.reason === "size" ? "product.badSize" : event.reason === "regions" ? "product.badRegions"
+                : event.reason === "row" ? "product.badRow" : "product.invalid")
+              : t("product.saved")}
+          </li>
+        ))}
+      </ol>
+    </details>}
     {failed && <p role="alert">{t("product.invalid")}</p>}
     {view.isFetching && <p role="status">{t("product.loading")}</p>}
     {!historical && <form key={JSON.stringify(filters)} className={actions} onSubmit={e => {
@@ -201,7 +223,8 @@ function Tiles({ report, scope }: { report: Report; scope: string }) {
       <Button type="submit">{t("product.apply")}</Button>
       <Button type="reset" variant="outline" onClick={() => { file.reset(); setFilters(undefined); }}>{t("product.reset")}</Button>
     </form>}
-    {data && !view.isError && <>
+    {data && !compatible && <p role="alert">{t("product.incompatible")}</p>}
+    {data && compatible && !view.isError && <>
       <p className={subtle}>{t("product.version")} · <bdi title={data.datasetVersion}>{data.datasetVersion.slice(0, 12)}</bdi> · <bdi>{data.metric}</bdi></p>
       <p className={subtle}>{data.sourceAt ? t("product.sourceAt") + " · " + date.format(new Date(data.sourceAt)) : t("product.unknown")}</p>
       {data.note && <p dir="auto">{data.note}</p>}

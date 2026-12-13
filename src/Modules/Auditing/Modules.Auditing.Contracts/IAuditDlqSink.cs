@@ -11,10 +11,8 @@ namespace GhaylInsight.Modules.Auditing.Contracts;
 public interface IAuditDlqSink
 {
     /// <summary>
-    /// Persist a batch that exhausted all primary-sink retries. The DLQ
-    /// implementation is expected to never throw — log the failure and
-    /// drop on the floor before raising, since the audit pipeline has
-    /// nowhere left to escalate.
+    /// Persist a batch that exhausted all primary-sink retries. Throw on failure so
+    /// the caller cannot acknowledge an incomplete handoff.
     /// </summary>
     Task WriteAsync(IReadOnlyList<AuditEnvelope> batch, CancellationToken ct);
 }

@@ -118,7 +118,8 @@ internal static class EntityDiffBuilder
 
         // Sensitive values are masked here, before the payload leaves the interceptor: the audit row must
         // record that the value changed, never the value itself (PasswordHash, refresh tokens, secrets…).
-        bool isSensitive = IsSensitive(property.Metadata.Name);
+        bool isSensitive = IsSensitive(property.Metadata.Name) ||
+            property.Metadata.PropertyInfo?.IsDefined(typeof(AuditSensitiveAttribute), inherit: true) == true;
 
         return new PropertyChange(
             Name: property.Metadata.Name,

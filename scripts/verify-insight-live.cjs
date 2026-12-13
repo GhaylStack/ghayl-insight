@@ -89,6 +89,10 @@ async function verify(browser, language, unit) {
   await article.getByRole("table").waitFor();
   await page.reload();
   await article.getByText("Dhofar").waitFor();
+  assert.equal(await article.locator("input[name=from]").inputValue(), "2026-06-01");
+  assert.equal(await article.locator("input[name=until]").inputValue(), "2026-07-01");
+  const translations = require("../clients/dashboard/src/locales/" + language + "/common.json");
+  await article.getByText(translations["product.unknown"]).waitFor();
   const region = article.locator("input[name=region]");
   await region.fill("Muscat");
   await region.press("Enter");
@@ -97,7 +101,39 @@ async function verify(browser, language, unit) {
   await article.getByText(/CSV/).click();
   const csv = readFileSync(await (await wait).path(), "utf8");
   assert(csv.includes('Muscat",2,1250,1.250') && !csv.includes("Dhofar"));
-  console.log(language, "verified save, reload, filter and CSV");
+  await article.getByRole("button").first().press("Enter");
+  await form.locator("textarea").fill("bad");
+  await form.locator("input[type=checkbox][required]").check();
+  await form.locator("button[type=submit]").press("Enter");
+  await article.getByRole("alert").waitFor();
+  await article.getByText("Muscat", { exact: true }).first().waitFor();
+  await form.locator("textarea").fill(rows + "\n2026-08-01,Sohar,posted,OMR,0");
+  await form.locator("button[type=submit]").press("Enter");
+  const history = article.locator("select");
+  await history.locator('option[value="2"]').waitFor({ state: "attached" });
+  await article.getByRole("alert").waitFor({ state: "hidden" });
+  await article.locator("summary").press("Enter");
+  assert.equal(await article.locator("details li").count(), 3);
+  await history.selectOption("1");
+  await article.getByText("Dhofar").waitFor();
+  assert.equal(await article.getByText(/CSV/).count(), 0);
+  await history.selectOption("2");
+  await article.getByText(/CSV/).waitFor();
+  await article.locator("input[name=from]").fill("2026-08-01");
+  await article.locator("input[name=until]").fill("2026-09-01");
+  await region.fill("Sohar");
+  await region.press("Enter");
+  await article.getByRole("rowheader", { name: "Sohar" }).waitFor();
+  const zero = new Intl.NumberFormat(language, { style: "currency", currency: "OMR",
+    minimumFractionDigits: 3, maximumFractionDigits: 3 }).format(0);
+  assert.equal(await article.locator("strong bdi").first().textContent(), zero);
+  await region.fill("absent");
+  await region.press("Enter");
+  await article.getByRole("table").waitFor({ state: "hidden" });
+  await article.getByText(language === "ar-OM" ? /لا توجد/ : /No posted sales/).first().waitFor();
+  await article.locator('button[type=reset]').press("Enter");
+  await article.getByText("Dhofar").waitFor();
+  console.log(language, "verified creation, CSV, failed refresh, retry, history, zero and empty period");
   await page.close();
 }
 
@@ -169,7 +205,21 @@ async function verifyReader(browser, language, owner, unit, reader) {
       minimumFractionDigits: 3, maximumFractionDigits: 3 });
     assert.deepEqual(values, [format.format(total), count.toLocaleString(language)]);
   };
-  await checkTiles(1.75, 3);
+  for (const theme of ["light", "dark"]) {
+    await page.evaluate(mode => localStorage.setItem("GhaylInsight.theme", mode), theme);
+    await page.reload();
+    await article.getByText("Dhofar").waitFor();
+    assert.equal(await page.locator("html").evaluate(el => el.classList.contains("dark")), theme === "dark");
+    for (const width of [375, 768, 1280]) {
+      await page.setViewportSize({ width, height: 900 });
+      assert(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth));
+      await checkTiles(1.75, 3);
+      const field = article.locator("input[name=region]");
+      await field.focus();
+      await field.press("Tab");
+      assert(await article.locator('button[type=submit]').evaluate(el => el === document.activeElement));
+    }
+  }
   const region = article.locator("input[name=region]");
   await region.fill(" Muscat ");
   await region.press("Enter");

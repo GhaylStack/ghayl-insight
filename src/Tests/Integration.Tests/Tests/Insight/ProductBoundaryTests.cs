@@ -1,5 +1,8 @@
 using static Integration.Tests.Infrastructure.OrganizationScenario;
 using System.Security.Claims;
+using System.IdentityModel.Tokens.Jwt;
+using GhaylInsight.Modules.Auditing.Persistence;
+using GhaylInsight.Modules.Insight.Data;
 using GhaylInsight.Framework.Shared.Constants;
 using GhaylInsight.Modules.Insight.Contracts.Authorization;
 using Finbuckle.MultiTenant;
@@ -87,7 +90,13 @@ public sealed class ProductBoundaryTests(GhaylWebApplicationFactory factory)
         var change = new { unitId = unit, code = "P1", version = 1, action = "refresh", metric = "posted-omr-v1",
             dimension = "region", from = "2026-06-01", until = "2026-07-01", text = "2026-06-02,New,posted,OMR,500" };
         (await first.PostAsJsonAsync(Route, change with { text = "bad" })).StatusCode.ShouldBe(HttpStatusCode.UnprocessableEntity);
-        (await first.GetStringAsync(Route)).ShouldContain("invalid");
+        var warning = (await first.GetFromJsonAsync<JsonElement>(Route)).GetProperty("items")[0];
+        warning.GetProperty("refreshFailed").GetBoolean().ShouldBeTrue();
+        warning.GetProperty("data").GetProperty("totalBaisa").GetInt64().ShouldBe(1250L);
+        var failed = warning.GetProperty("history")[0];
+        failed.GetProperty("action").GetString().ShouldBe("invalid");
+        failed.GetProperty("reason").GetString().ShouldBe("row");
+        failed.GetProperty("actorId").GetGuid().ShouldNotBe(Guid.Empty);
         var edits = await Task.WhenAll(first.PostAsJsonAsync(Route, change), first.PostAsJsonAsync(Route, change));
         edits.Count(r => r.StatusCode == HttpStatusCode.OK).ShouldBe(1);
         edits.Count(r => r.StatusCode == HttpStatusCode.Conflict).ShouldBe(1);
@@ -142,6 +151,106 @@ public sealed class ProductBoundaryTests(GhaylWebApplicationFactory factory)
         (await admin.PostAsync($"/api/v1/organizations/units/{unit}/grants/{grant}/revoke", null)).EnsureSuccessStatusCode();
         (await reader.GetStringAsync(link)).ShouldNotContain("Muscat");
         (await reader.GetAsync(download)).StatusCode.ShouldBe(HttpStatusCode.NotFound);
+    }
+
+    [Fact]
+    public async Task ProvisionedTenantValidatesWholeExtractAndAuditsScopedExports()
+    {
+        using var root = await _auth.CreateRootAdminClientAsync();
+        var tenantId = $"extract-{Guid.NewGuid().ToString("N")[..8]}";
+        using var owner = await ProvisionAsync(root, tenantId);
+        var unit = await UnitAsync(owner, await TypeAsync(owner));
+        var subject = new JwtSecurityTokenHandler().ReadJwtToken(owner.DefaultRequestHeaders.Authorization!.Parameter).Subject;
+        using var start = await root.PostAsJsonAsync($"{TestConstants.IdentityBasePath}/impersonation/start",
+            new { targetUserId = subject, targetTenantId = tenantId, reason = "Insight boundary test" });
+        start.EnsureSuccessStatusCode();
+        using var impersonated = factory.CreateClient();
+        impersonated.DefaultRequestHeaders.Add("tenant", tenantId);
+        impersonated.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer",
+            (await start.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("accessToken").GetString());
+        await AssertDeniedAsync(impersonated, HttpStatusCode.Forbidden);
+
+        const string one = "2026-06-01,PrivateMarker,posted,OMR,1000000000";
+        var thousand = string.Join('\n', Enumerable.Repeat(one, 1000));
+        var fifty = string.Join('\n', Enumerable.Range(1, 50).Select(i => $"2026-06-01,{i},posted,OMR,0"));
+        var input = new
+        {
+            code = "SENSITIVE-CODE", unitId = unit, version = 0, action = "save", from = "2026-06-01",
+            until = "2026-07-01", metric = "posted-omr-v1", dimension = "region", text = thousand.PadRight(64000)
+        };
+        foreach (var bad in new[]
+        {
+            thousand.PadRight(64001), thousand + "\n" + one, fifty + "\n" + one, "2026-02-30,A,posted,OMR,1",
+            "2026-06-02,A,unknown,OMR,10", "2026-06-02,A,posted,OMR,1.25", "2026-06-02,A,posted,OMR,-1",
+            "2026-06-02,A,posted,USD,1", "2026-06-02,A,posted,OMR,1000000001"
+        })
+        {
+            using var rejected = await owner.PostAsJsonAsync(Route, input with { text = bad });
+            rejected.StatusCode.ShouldBe(HttpStatusCode.UnprocessableEntity);
+        }
+        foreach (var invalid in new[]
+        {
+            input with { from = input.until }, input with { from = "2026-08-01" },
+            input with { dimension = "unit" }, input with { metric = "SUM(amount)" }
+        })
+        {
+            using var rejected = await owner.PostAsJsonAsync(Route, invalid);
+            rejected.StatusCode.ShouldBe(HttpStatusCode.UnprocessableEntity);
+        }
+        using var sql = await owner.PostAsJsonAsync(Route, new { input.code, unitId = unit, sql = "SELECT 1" });
+        sql.StatusCode.ShouldBe(HttpStatusCode.BadRequest);
+        var empty = await owner.GetFromJsonAsync<JsonElement>(Route);
+        empty.GetProperty("items").GetArrayLength().ShouldBe(0);
+        var catalog = empty.GetProperty("metrics").EnumerateArray().ToArray();
+        catalog.Length.ShouldBe(2);
+        foreach (var metric in catalog)
+        {
+            metric.GetProperty("english").GetString().ShouldNotBeNullOrWhiteSpace();
+            metric.GetProperty("arabic").GetString().ShouldNotBeNullOrWhiteSpace();
+            metric.GetProperty("version").GetInt32().ShouldBe(1);
+            metric.GetProperty("dimension").GetString().ShouldBe("region");
+        }
+        using var save = await owner.PostAsJsonAsync(Route, input);
+        save.EnsureSuccessStatusCode();
+        var id = (await save.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("id").GetGuid();
+        var detail = $"{Route}/{id}";
+        (await owner.GetStringAsync(detail + "/csv?revision=1")).ShouldContain(",1000,1000000000000,1000000000.000");
+        var refresh = input with { version = 1, action = "refresh", text = fifty, metric = "posted-count-v1" };
+        using var zero = await owner.PostAsJsonAsync(Route, refresh);
+        zero.EnsureSuccessStatusCode();
+        var refreshed = await owner.GetFromJsonAsync<JsonElement>(detail + "?revision=2");
+        refreshed.GetProperty("groups").GetArrayLength().ShouldBe(50);
+        refreshed.GetProperty("totalBaisa").GetInt64().ShouldBe(0L);
+        var noRows = await owner.GetFromJsonAsync<JsonElement>(detail + "?revision=2&region=absent");
+        noRows.GetProperty("groups").GetArrayLength().ShouldBe(0);
+
+        const string special = "2026-06-01,مسقط,posted,OMR,1000\n2026-06-02,مسقط,posted,OMR,250\n2026-06-02,=x\"y,posted,OMR,500";
+        using var replacement = await owner.PostAsJsonAsync(Route, refresh with { version = 2, text = special });
+        replacement.EnsureSuccessStatusCode();
+        var csv = await owner.GetStringAsync(detail + "/csv?revision=3");
+        csv.ShouldContain("\"مسقط\",2,1250,1.250");
+        csv.ShouldContain("\"'=x\"\"y\",1,500,0.500");
+        csv.ShouldNotContain("PrivateMarker");
+        var original = await owner.GetFromJsonAsync<JsonElement>(detail + "?revision=1");
+        original.GetProperty("totalBaisa").GetInt64().ShouldBe(1_000_000_000_000L);
+        original.GetProperty("from").GetString().ShouldBe("2026-06-01");
+
+        await using var scope = factory.Services.CreateAsyncScope();
+        var provider = scope.ServiceProvider;
+        var tenant = await provider.GetRequiredService<IMultiTenantStore<AppTenantInfo>>().GetAsync(tenantId);
+        provider.GetRequiredService<IMultiTenantContextSetter>().MultiTenantContext = new MultiTenantContext<AppTenantInfo>(tenant);
+        var reports = provider.GetRequiredService<InsightDbContext>();
+        var exports = await reports.Database.SqlQuery<int>(
+            $"""SELECT count(*)::integer AS "Value" FROM insight."ReportEvents" WHERE "TenantId" = {tenantId} AND "RecordId" = {id} AND "ActorId" = {Guid.Parse(subject)} AND "Action" = 'export' """).SingleAsync();
+        exports.ShouldBe(2);
+
+        var audit = provider.GetRequiredService<AuditDbContext>();
+        using var deadline = new CancellationTokenSource(TimeSpan.FromSeconds(20));
+        var changes = audit.AuditRecords.AsNoTracking().Where(x => x.Source == "InsightDbContext");
+        while (await changes.CountAsync(deadline.Token) < 8) await Task.Delay(75, deadline.Token);
+        var payloads = await changes.Select(x => x.PayloadJson).ToListAsync(deadline.Token);
+        payloads.ShouldAllBe(value => !value.Contains("PrivateMarker") && !value.Contains("SENSITIVE-CODE"));
+        payloads.ShouldContain(value => value.Contains("****"));
     }
 
     private static object NewRecord(string label, Guid unitId = default) => new

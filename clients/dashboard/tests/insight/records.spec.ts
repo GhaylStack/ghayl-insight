@@ -3,6 +3,27 @@ import { mockJsonResponse } from "../helpers/api-mocks";
 import { installShellMocks } from "../helpers/shell-mocks";
 import { seedAuthedSession, TEST_USER } from "../helpers/auth-seed";
 
+for (const language of ["ar-OM", "en-US"]) {
+  test(`unsupported source definition blocks both tiles and download ${language}`, async ({ page }) => {
+    await seedAuthedSession(page, TEST_USER);
+    await installShellMocks(page);
+    await mockJsonResponse(page, "**/api/v1/identity/permissions**", ["Permissions.Insight.Records.View"]);
+    await mockJsonResponse(page, "**/api/v1/insight/records**", {
+      units: [], more: false,
+      items: [{
+        id: "old", code: "OLD", version: 1, shared: true, owned: false, history: [],
+        data: { from: "2026-01-01", until: "2026-02-01", dimension: "other", metric: "posted-omr-v1", groups: [] },
+      }],
+    });
+    await page.goto("/insight?culture=" + language);
+    const article = page.getByRole("article");
+    await expect(article.getByRole("alert")).toHaveText(language === "ar-OM"
+      ? "لا يمكن عرض هذا المقياس أو البُعد في البطاقتين." : "The tiles cannot display this metric or dimension.");
+    await expect(article.locator("strong,table")).toHaveCount(0);
+    await expect(article.getByText(/CSV/)).toHaveCount(0);
+  });
+}
+
 for (const manage of [false, true]) {
   test("mocked product permissions, manage=" + manage, async ({ page }) => {
     await page.setViewportSize({ width: 390, height: 844 });
@@ -31,7 +52,7 @@ for (const width of [375, 768, 1280]) {
         await installShellMocks(page);
         await mockJsonResponse(page, "**/api/v1/identity/permissions**", ["Permissions.Insight.Records.View"]);
         const data = {
-          from: "2026-06-01", until: "2026-07-01", metric: "posted-omr-v1", totalBaisa: 1750,
+          from: "2026-06-01", until: "2026-07-01", metric: "posted-omr-v1", dimension: "region", totalBaisa: 1750,
           sourceRows: 5, datasetVersion: "a".repeat(64), importedAt: "2026-07-02T00:00:00Z",
           groups: [{ name: "Muscat", baisa: 1250, count: 2 }, { name: "ظفار", baisa: 500, count: 1 }],
         };

@@ -3,6 +3,7 @@ using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
 using System.Text;
 using System.Text.Json;
+using System.Text.Json.Serialization;
 
 namespace GhaylInsight.Modules.Auditing.Persistence;
 
@@ -12,9 +13,8 @@ namespace GhaylInsight.Modules.Auditing.Persistence;
 ///
 /// File-based deliberately: it has no dependency on Postgres, Redis, or
 /// any other infrastructure that might be the reason the primary sink
-/// failed in the first place. Operators are expected to ship the file
-/// off-host (Filebeat, Vector, etc.) and replay into the warehouse out
-/// of band.
+/// failed in the first place. Only operator-approved *.jsonl.replay files
+/// from this deployment are reconciled on startup.
 /// </summary>
 public sealed class FileAuditDlqSink : IAuditDlqSink, IDisposable
 {
@@ -68,9 +68,10 @@ public sealed class FileAuditDlqSink : IAuditDlqSink, IDisposable
                         Mode = FileMode.Append,
                         Access = FileAccess.Write,
                         Share = FileShare.Read,
-                        Options = FileOptions.Asynchronous,
+                        Options = FileOptions.Asynchronous | FileOptions.WriteThrough,
                     });
                 await fs.WriteAsync(bytes, ct).ConfigureAwait(false);
+                await fs.FlushAsync(ct).ConfigureAwait(false);
             }
             finally
             {
@@ -80,12 +81,89 @@ public sealed class FileAuditDlqSink : IAuditDlqSink, IDisposable
             AuditingTelemetry.DeadLettered.Add(batch.Count);
             _log.LogWarning("Dead-lettered {Count} audit events to {Path}.", batch.Count, path);
         }
-        catch (Exception ex)
+        catch (Exception ex) when (!ct.IsCancellationRequested)
         {
-            // DLQ is the last line of defence. If it fails too, just log and do not rethrow —
-            // the worker has nowhere to escalate.
-            _log.LogError(ex, "Audit DLQ write failed; {Count} events lost.", batch.Count);
+            throw new IOException($"Audit fallback failed for {batch.Count} events. Handoff is incomplete.", ex);
         }
+    }
+
+    private static readonly JsonSerializerOptions ReplayOptions = new()
+    {
+        Converters = { new JsonStringEnumConverter() },
+        RespectRequiredConstructorParameters = true,
+        AllowDuplicateProperties = false,
+        UnmappedMemberHandling = JsonUnmappedMemberHandling.Disallow
+    };
+
+    internal async Task ReconcileAsync(IAuditSink sink, CancellationToken ct)
+    {
+        // Never ingest an active log or a file left by a different database
+        // using this content root. Operators explicitly stage trusted files.
+        if (!Directory.Exists(_directory)) return;
+        try
+        {
+            foreach (var file in Directory.EnumerateFiles(_directory, "audit-dlq-*.jsonl.replay"))
+            {
+                ct.ThrowIfCancellationRequested();
+                string name = Path.GetFileName(file);
+                try
+                {
+                    await ReplayFileAsync(file, sink, ct).ConfigureAwait(false);
+                    File.Move(file, file + ".done");
+                    if (_log.IsEnabled(LogLevel.Information))
+                    {
+                        _log.LogInformation("Reconciled audit file {Name}.", name);
+                    }
+                }
+                catch (Exception ex) when (!ct.IsCancellationRequested)
+                {
+                    _log.LogError(ex, "Audit replay incomplete for {Name}. File retained.", name);
+                }
+            }
+        }
+        catch (Exception ex) when (!ct.IsCancellationRequested)
+        {
+            _log.LogError(ex, "Cannot enumerate audit replay files.");
+        }
+    }
+
+    private sealed record StoredEnvelope(Guid Id, DateTime OccurredAtUtc, DateTime ReceivedAtUtc,
+        AuditEventType EventType, AuditSeverity Severity, string? TenantId, string? UserId, string? UserName,
+        string? TraceId, string? SpanId, string? CorrelationId, string? RequestId, string? Source,
+        AuditTag Tags, string Payload);
+
+    private static async Task ReplayFileAsync(string path, IAuditSink sink, CancellationToken ct)
+    {
+        var batch = new List<AuditEnvelope>(200);
+        bool any = false;
+        await foreach (var line in File.ReadLinesAsync(path, ct).ConfigureAwait(false))
+        {
+            any = true;
+            var envelope = JsonSerializer.Deserialize<StoredEnvelope>(line, ReplayOptions)
+                ?? throw new JsonException("Missing audit envelope.");
+            if (envelope.Id == Guid.Empty || envelope.OccurredAtUtc == default ||
+                envelope.ReceivedAtUtc == default || string.IsNullOrWhiteSpace(envelope.Payload) ||
+                !Enum.IsDefined(envelope.EventType) || !Enum.IsDefined(envelope.Severity) ||
+                envelope.OccurredAtUtc.Kind != DateTimeKind.Utc || envelope.ReceivedAtUtc.Kind != DateTimeKind.Utc)
+            {
+                throw new JsonException("Incomplete audit envelope.");
+            }
+
+            // Legacy JSONL stores Payload as an already serialized JSON string.
+            batch.Add(new AuditEnvelope(envelope.Id, envelope.OccurredAtUtc, envelope.ReceivedAtUtc,
+                envelope.EventType, envelope.Severity, envelope.TenantId, envelope.UserId, envelope.UserName,
+                envelope.TraceId, envelope.SpanId, envelope.CorrelationId, envelope.RequestId, envelope.Source,
+                envelope.Tags, JsonSerializer.Deserialize<JsonElement>(envelope.Payload))
+            {
+                TraceId = envelope.TraceId,
+                SpanId = envelope.SpanId
+            });
+            if (batch.Count < 200) continue;
+            await sink.WriteAsync(batch, ct).ConfigureAwait(false);
+            batch.Clear();
+        }
+        if (!any) throw new JsonException("Empty replay file.");
+        if (batch.Count > 0) await sink.WriteAsync(batch, ct).ConfigureAwait(false);
     }
 
     private string SerializeRecord(AuditEnvelope envelope)

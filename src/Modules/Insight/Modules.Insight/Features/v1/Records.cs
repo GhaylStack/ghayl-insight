@@ -54,19 +54,24 @@ internal static class Records
         var history = await db.Set<ReportEvent>().AsNoTracking()
             .Where(x => x.TenantId == tenant && ids.Contains(x.RecordId) && x.Action != "export" && x.Action != "share")
             .GroupBy(x => x.RecordId).Select(g => new { Id = g.Key, Events = g.OrderByDescending(x => x.Version).ThenByDescending(x => x.At)
-                .Take(10).Select(e => new { e.Version, e.At, e.Action, e.Shared }).ToArray() })
+                .Take(10).Select(e => new { e.Version, e.At, e.Action, e.Shared, e.ActorId }).ToArray() })
             .ToListAsync(ct).ConfigureAwait(false);
         return Results.Ok(new
         {
-            units, more = rows.Count > 20,
+            units, metrics = Rules.Metrics, more = rows.Count > 20,
             today = Rules.Today(TimeProvider.System.GetUtcNow()),
             items = rows.Take(20).Select(x => new
             {
                 x.Id, x.Code, x.UnitId, x.Shared, x.Version, owned = x.OwnerId == actor, data = Read(x) with { Days = [] },
                 refreshFailed = history.Where(g => g.Id == x.Id).SelectMany(g => g.Events)
-                    .OrderByDescending(e => e.Version).ThenByDescending(e => e.At).FirstOrDefault()?.Action == "invalid",
+                    .OrderByDescending(e => e.Version).ThenByDescending(e => e.At).FirstOrDefault()?.Action.StartsWith("invalid", StringComparison.Ordinal) == true,
                 history = history.Where(g => x.OwnerId == actor && g.Id == x.Id).SelectMany(g => g.Events).OrderByDescending(e => e.At)
-                    .Select(e => new { e.Version, e.At, e.Action, e.Shared }).ToArray()
+                    .Select(e => new
+                    {
+                        e.Version, e.At, e.ActorId, e.Shared,
+                        action = e.Action.StartsWith("invalid:", StringComparison.Ordinal) ? "invalid" : e.Action,
+                        reason = e.Action.StartsWith("invalid:", StringComparison.Ordinal) ? e.Action[8..] : null
+                    }).ToArray()
             }).ToArray()
         });
     }
@@ -137,13 +142,14 @@ internal static class Records
         if ((row?.Version ?? 0) != request.Version) return Results.Conflict();
         if (row is not null && row.UnitId != request.UnitId) return Results.Conflict();
         var prior = row is null ? null : Read(row);
+        var failure = "definition";
         var next = request.Action == "share" && row is not null && request.Text is null
-            ? prior : Rules.Apply(prior, request, actor, TimeProvider.System.GetUtcNow());
+            ? prior : Rules.Apply(prior, request, actor, TimeProvider.System.GetUtcNow(), out failure);
         if (next is null)
         {
             if (row is not null && request.Action == "refresh")
             {
-                Log(db, row, actor, "invalid");
+                Log(db, row, actor, "invalid:" + failure);
                 await db.SaveChangesAsync(ct).ConfigureAwait(false);
             }
             return Results.UnprocessableEntity();

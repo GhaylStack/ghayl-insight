@@ -1,3 +1,4 @@
+using GhaylInsight.Modules.Auditing.Contracts;
 using Finbuckle.MultiTenant.Abstractions;
 using GhaylInsight.Framework.Persistence.Context;
 using GhaylInsight.Framework.Shared.Multitenancy;
@@ -47,8 +48,10 @@ internal sealed class Entry
     public required Guid OwnerId { get; init; }
     public required Guid UnitId { get; init; }
     public bool Shared { get; set; }
+    [AuditSensitive]
     public required string Code { get; init; }
     public int Version { get; set; }
+    [AuditSensitive]
     public required string Payload { get; set; }
 }
 
@@ -59,6 +62,7 @@ internal sealed class ReportEvent
     public required Guid RecordId { get; init; }
     public required Guid ActorId { get; init; }
     public required string Action { get; init; }
+    [AuditSensitive]
     public string? Snapshot { get; init; }
     public required int Version { get; init; }
     public required DateTimeOffset At { get; init; }
