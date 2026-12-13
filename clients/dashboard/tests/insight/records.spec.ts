@@ -20,3 +20,47 @@ for (const manage of [false, true]) {
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
   });
 }
+
+for (const width of [375, 768, 1280]) {
+  for (const language of ["ar-OM", "en-US"]) {
+    for (const theme of ["dark", "light"]) {
+      test(`mocked tiles ${width} ${language} ${theme}`, async ({ page }, testInfo) => {
+        await page.setViewportSize({ width, height: 900 });
+        await page.addInitScript(mode => localStorage.setItem("GhaylInsight.theme", mode), theme);
+        await seedAuthedSession(page, TEST_USER);
+        await installShellMocks(page);
+        await mockJsonResponse(page, "**/api/v1/identity/permissions**", ["Permissions.Insight.Records.View"]);
+        const data = {
+          from: "2026-06-01", until: "2026-07-01", metric: "posted-omr-v1", totalBaisa: 1750,
+          sourceRows: 5, datasetVersion: "a".repeat(64), importedAt: "2026-07-02T00:00:00Z",
+          groups: [{ name: "Muscat", baisa: 1250, count: 2 }, { name: "ظفار", baisa: 500, count: 1 }],
+        };
+        const route = "**/api/v1/insight/records**";
+        await mockJsonResponse(page, route, {
+          units: [{ id: "a", name: "Sales", arabicName: "المبيعات" }], more: false,
+          items: [{ id: "one", unitId: "a", code: "JUNE", version: 1, shared: true, data, history: [] }],
+        });
+        await mockJsonResponse(page, "**/records/one?**", {
+          ...data, groups: [data.groups[0]], totalBaisa: 1250, region: "Muscat",
+        });
+        await page.goto("/insight?culture=" + language);
+        const article = page.getByRole("article").filter({ hasText: "JUNE" });
+        await expect(article.getByRole("row")).toHaveCount(3);
+        await expect(page.locator("html")).toHaveAttribute("dir", language === "ar-OM" ? "rtl" : "ltr");
+        expect(await page.evaluate(() => document.documentElement.classList.contains("dark"))).toBe(theme === "dark");
+        expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
+        await page.screenshot({ path: testInfo.outputPath("tiles.png"), fullPage: true });
+        const region = article.locator('input[name="region"]');
+        await region.fill("Muscat");
+        await region.press("Enter");
+        await expect(article.getByRole("row")).toHaveCount(2);
+        await article.locator('button[type="reset"]').click();
+        await expect(article.getByRole("row")).toHaveCount(3);
+        await mockJsonResponse(page, route, { items: [], units: [], more: false });
+        await page.reload();
+        await expect(page.locator("section h1")).toBeVisible();
+        await expect(article).toHaveCount(0);
+      });
+    }
+  }
+}

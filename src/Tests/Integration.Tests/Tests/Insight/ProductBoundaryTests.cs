@@ -1,3 +1,4 @@
+using static Integration.Tests.Infrastructure.OrganizationScenario;
 using Finbuckle.MultiTenant;
 using Finbuckle.MultiTenant.Abstractions;
 using GhaylInsight.Framework.Shared.Multitenancy;
@@ -33,15 +34,22 @@ public sealed class ProductBoundaryTests(GhaylWebApplicationFactory factory)
         using var second = await ProvisionAsync(root, $"other-{suffix}");
         using var basic = await MemberAsync(first, tenantId);
 
-        using var created = await first.PostAsJsonAsync(Route, NewRecord("Muscat"));
+        var unit = await UnitAsync(first, await TypeAsync(first));
+        var otherUnit = await UnitAsync(second, await TypeAsync(second));
+        using var wrongUnit = await first.PostAsJsonAsync(Route, NewRecord("Foreign", otherUnit));
+        wrongUnit.StatusCode.ShouldBe(HttpStatusCode.Forbidden);
+        var race = await Task.WhenAll(first.PostAsJsonAsync(Route, NewRecord("Muscat", unit)),
+            first.PostAsJsonAsync(Route, NewRecord("Muscat", unit)));
+        race.Count(r => r.StatusCode == HttpStatusCode.Conflict).ShouldBe(1);
+        using var created = race.Single(r => r.IsSuccessStatusCode);
         created.StatusCode.ShouldBe(HttpStatusCode.OK);
         await AssertDeniedAsync(basic, HttpStatusCode.Forbidden);
         using var foreign = JsonDocument.Parse(await second.GetStringAsync(Route));
         foreign.RootElement.GetProperty("items").GetArrayLength().ShouldBe(0);
 
-        using var foreignWrite = await second.PostAsJsonAsync(Route, new { code = "P1", version = 1, action = "save", text = "Foreign" });
+        using var foreignWrite = await second.PostAsJsonAsync(Route, new { code = "P1", unitId = otherUnit, version = 1, action = "save", text = "Foreign" });
         foreignWrite.StatusCode.ShouldBe(HttpStatusCode.Conflict);
-        using var sameCode = await second.PostAsJsonAsync(Route, NewRecord("Dhofar"));
+        using var sameCode = await second.PostAsJsonAsync(Route, NewRecord("Dhofar", otherUnit));
         sameCode.StatusCode.ShouldBe(HttpStatusCode.OK);
 
         using var reloaded = await _auth.CreateAuthenticatedClientAsync(
@@ -57,20 +65,36 @@ public sealed class ProductBoundaryTests(GhaylWebApplicationFactory factory)
         report.GetProperty("totalBaisa").GetInt64().ShouldBe(1250L);
         report.GetProperty("groups").GetArrayLength().ShouldBe(1);
         own.ShouldNotContain("Hidden");
-        using var duplicate = await first.PostAsJsonAsync(Route, NewRecord("Replacement"));
+        var id = snapshot.RootElement.GetProperty("items")[0].GetProperty("id").GetGuid();
+        var download = $"{Route}/{id}/csv?revision=1";
+        (await second.GetAsync(download)).StatusCode.ShouldBe(HttpStatusCode.NotFound);
+        (await basic.GetAsync(download)).StatusCode.ShouldBe(HttpStatusCode.Forbidden);
+        (await first.GetStringAsync(download)).ShouldContain("1250,1.250");
+        (await first.GetStringAsync(download + "&region=Dhofar")).ShouldNotContain("Muscat");
+        using var duplicate = await first.PostAsJsonAsync(Route, NewRecord("Replacement", unit));
         duplicate.StatusCode.ShouldBe(HttpStatusCode.Conflict);
         using var invalid = await first.PostAsJsonAsync(Route, new
         {
-            code = "P2", version = 0, action = "save", metric = "unapproved", dimension = "region",
+            unitId = unit, code = "P2", version = 0, action = "save", metric = "unapproved", dimension = "region",
             from = "2026-06-01", until = "2026-07-01", text = "2026-06-03,Muscat,posted,OMR,200"
         });
         invalid.StatusCode.ShouldBe(HttpStatusCode.UnprocessableEntity);
         (await first.GetStringAsync(Route)).ShouldNotContain("Replacement");
+        var change = new { unitId = unit, code = "P1", version = 1, action = "refresh", metric = "posted-omr-v1",
+            dimension = "region", from = "2026-06-01", until = "2026-07-01", text = "2026-06-02,New,posted,OMR,500" };
+        (await first.PostAsJsonAsync(Route, change with { text = "bad" })).StatusCode.ShouldBe(HttpStatusCode.UnprocessableEntity);
+        (await first.GetStringAsync(Route)).ShouldContain("invalid");
+        var edits = await Task.WhenAll(first.PostAsJsonAsync(Route, change), first.PostAsJsonAsync(Route, change));
+        edits.Count(r => r.StatusCode == HttpStatusCode.OK).ShouldBe(1);
+        edits.Count(r => r.StatusCode == HttpStatusCode.Conflict).ShouldBe(1);
+        (await first.GetStringAsync($"{Route}/{id}?revision=1")).ShouldContain("Muscat");
+        (await first.GetAsync(download)).StatusCode.ShouldBe(HttpStatusCode.Conflict);
+        (await first.GetStringAsync($"{Route}/{id}/csv?revision=2")).ShouldContain("500,0.500");
     }
 
-    private static object NewRecord(string label) => new
+    private static object NewRecord(string label, Guid unitId = default) => new
     {
-        code = "P1", version = 0, action = "save", from = "2026-06-01", until = "2026-07-01",
+        unitId, code = "P1", version = 0, action = "save", from = "2026-06-01", until = "2026-07-01",
         metric = "posted-omr-v1", dimension = "region",
         text = $"2026-06-03,{label},posted,OMR,1250\n2026-06-03,Hidden,draft,OMR,9000"
     };

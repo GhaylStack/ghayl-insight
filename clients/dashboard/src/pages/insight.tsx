@@ -5,67 +5,107 @@ import { useAuth } from "@/auth/use-auth";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { ApiRequestError } from "@/lib/api-client";
-import { getRecords, saveRecord, type Change } from "@/api/insight";
+import { download, getRecords, readReport, saveRecord, type Period, type Report } from "@/api/insight";
 
 const panel = "grid min-w-0 gap-3 rounded-xl border border-[var(--color-border)] bg-[var(--color-card)] p-4";
 const subtle = "text-sm text-[var(--color-muted-foreground)]";
+const select = "block w-full rounded-md border bg-[var(--color-card)] p-2";
+const actions = "flex flex-wrap items-center gap-2";
 
 export function InsightPage() {
-  const { t, i18n } = useTranslation("common");
+  const { t } = useTranslation("common");
   const { user, permissionsHydrated, impersonation } = useAuth();
+  if (!permissionsHydrated) return <p role="status">{t("product.loading")}</p>;
+  if (impersonation || !user?.permissions.includes("Permissions.Insight.Records.View"))
+    return <p role="alert">{t("product.denied")}</p>;
+  const scope = JSON.stringify([user.tenant, user.id]);
+  return <Workspace key={scope} scope={scope} edit={user.permissions.includes("Permissions.Insight.Records.Manage")} />;
+}
+
+function period(form: FormData) {
+  return { from: String(form.get("from")), until: String(form.get("until")), region: String(form.get("region")).trim() };
+}
+
+function Dates({ defaults }: { defaults?: Period }) {
+  const { t } = useTranslation("common");
+  return <>
+    <label>{t("product.from")}<Input name="from" type="date" required defaultValue={defaults?.from} /></label>
+    <label>{t("product.until")}<Input name="until" type="date" required defaultValue={defaults?.until} /></label>
+    <label>{t("product.region")} · {t("product.optional")}<Input name="region" maxLength={160} defaultValue={defaults?.region ?? ""} /></label>
+  </>;
+}
+
+function Workspace({ scope, edit }: { scope: string; edit: boolean }) {
+  const { t, i18n } = useTranslation("common");
   const [page, setPage] = useState(1);
+  const [editing, setEditing] = useState("");
   const client = useQueryClient();
-  const canView = !!user?.permissions.includes("Permissions.Insight.Records.View");
-  const canEdit = !impersonation && !!user?.permissions.includes("Permissions.Insight.Records.Manage");
-  const scope = ["insight", user?.tenant, user?.id] as const;
+  const id = new URLSearchParams(location.search).get("report");
   const list = useQuery({
-    queryKey: [...scope, page], queryFn: () => getRecords(page),
-    enabled: canView && permissionsHydrated, retry: false, gcTime: 0,
+    queryKey: ["insight", scope, id, page], queryFn: () => getRecords(page, id),
+    retry: false, gcTime: 0, refetchOnMount: "always", refetchInterval: 60000,
   });
+  const items = list.isError ? [] : list.data?.items ?? [];
+  const current = items.find(x => x.id === editing);
   const mutation = useMutation({
     mutationFn: saveRecord,
-    onSuccess: () => client.invalidateQueries({ queryKey: scope }),
+    onSuccess: () => { setEditing(""); return client.invalidateQueries({ queryKey: ["insight", scope] }); },
     retry: false, gcTime: 0,
   });
 
-  function submit(event: FormEvent<HTMLFormElement>, action: Change["action"], code?: string, version = 0) {
+  function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     const form = event.currentTarget;
-    const fields = Object.fromEntries(Array.from(new FormData(form), ([key, value]) => [key, String(value)] as const));
+    const data = new FormData(form);
+    const filters = period(data);
+    const source = data.get("sourceAt");
     mutation.mutate({
-      ...fields, code: code ?? String(fields.code), version, action, metric: "posted-omr-v1", dimension: "region",
+      ...filters, region: filters.region || undefined,
+      action: current ? "refresh" : "save", code: current?.code ?? String(data.get("code")),
+      unitId: current?.unitId ?? String(data.get("unitId")), version: current?.version ?? 0,
+      shared: data.has("shared"), sourceAt: source ? source + ":00+04:00" : undefined,
+      note: String(data.get("note")).trim() || undefined, text: String(data.get("text")),
+      metric: String(data.get("metric")), dimension: "region",
     }, { onSuccess: () => form.reset() });
   }
 
-  if (!permissionsHydrated) return <p role="status">{t("product.loading")}</p>;
-  if (!canView) return <p role="alert">{t("product.denied")}</p>;
   const error = list.error ?? mutation.error;
   const status = error instanceof ApiRequestError ? error.status : 0;
-  const date = new Intl.DateTimeFormat(i18n.language, { dateStyle: "medium", timeZone: "Asia/Muscat" });
   const busy = mutation.isPending;
-  const currency = new Intl.NumberFormat(i18n.language, {
-    style: "currency", currency: "OMR", minimumFractionDigits: 3, maximumFractionDigits: 3,
-  });
+  const denied = status === 401 || status === 403;
+  const unitName = (unit: {name: string; arabicName?: string}) =>
+    i18n.dir() === "rtl" && unit.arabicName ? unit.arabicName : unit.name;
   return (
-    <section className="mx-auto grid max-w-5xl gap-5 text-[var(--color-foreground)]">
+    <section className="mx-auto grid min-w-0 max-w-5xl gap-5 text-[var(--color-foreground)]">
       <header className="flex flex-wrap items-center justify-between gap-3">
         <div>
           <h1 className="font-display text-2xl font-bold">{t("product.title")}</h1>
           <p className={subtle}>{t("product.summary")}</p>
         </div>
+        {id && <a href="/insight">{t("product.all")}</a>}
         <Button variant="outline" onClick={() => { mutation.reset(); void list.refetch(); }}>{t("product.retry")}</Button>
       </header>
       {error && <p role="alert" className="text-[var(--color-destructive)]">
-        {status === 403 || status === 401 ? t("product.denied") : status === 409 ? t("product.conflict")
+        {denied ? t("product.denied") : status === 409 ? t("product.conflict")
           : status === 400 || status === 422 ? t("product.invalid") : t("product.failure")}
       </p>}
       {mutation.isSuccess && <p role="status">{t("product.saved")}</p>}
-      {canEdit && !list.isError && <form className={panel} onSubmit={e => submit(e, "save")}>
+      {edit && !denied && !list.isError && <form className={panel} key={current?.id ?? "create"} onSubmit={submit}>
+        <h2 className="font-semibold">{current ? t("product.run") : t("product.save")}</h2>
         <p className={subtle}>{t("product.format")}</p>
-        <div className="grid gap-3 sm:grid-cols-2">
-          <label>{t("product.code")}<Input name="code" required maxLength={64} dir="ltr" /></label>
-          <label>{t("product.from")}<Input name="from" type="date" required /></label>
-          <label>{t("product.until")}<Input name="until" type="date" required /></label>
+        <div className="grid min-w-0 gap-3 sm:grid-cols-2">
+          <label>{t("product.code")}<Input name="code" required maxLength={64} dir="ltr" readOnly={!!current} defaultValue={current?.code} /></label>
+          <label>{t("product.unit")}<select className={select} name="unitId" required disabled={!!current} defaultValue={current?.unitId ?? ""}>
+            <option value="">{t("product.choose")}</option>
+            {list.data?.units?.map(u => <option key={u.id} value={u.id}>{unitName(u)}</option>)}
+          </select></label>
+          <Dates defaults={current?.data} />
+          <label>{t("product.sourceAt")}<Input type="datetime-local" name="sourceAt" /></label>
+          <label>{t("product.metric")}<select className={select} name="metric" defaultValue={current?.data.metric}>
+            <option value="posted-omr-v1">{t("product.revenue")} · OMR</option>
+            <option value="posted-count-v1">{t("product.count")}</option>
+          </select></label>
+          <label>{t("product.note")}<Input name="note" maxLength={160} defaultValue={current?.data.note ?? ""} /></label>
           <label className="grid gap-2 sm:col-span-2">
             {t("product.source")}
             <span className={subtle}>{t("product.formatRows")}</span>
@@ -74,19 +114,100 @@ export function InsightPage() {
               placeholder="2026-06-01,Muscat,posted,OMR,1250" />
           </label>
         </div>
-        <Button className="justify-self-start" disabled={busy} type="submit">{t("product.save")}</Button>
+        <label><input type="checkbox" required /> {t("product.approval")}</label>
+        <label><input type="checkbox" name="shared" defaultChecked={current?.shared} /> {t("product.share")}</label>
+        <div className={actions}>
+          <Button disabled={busy} type="submit">{current ? t("product.refresh") : t("product.save")}</Button>
+          {current && <Button type="button" variant="outline" onClick={() => setEditing("")}>{t("product.cancel")}</Button>}
+        </div>
       </form>}
       {list.isPending && <p role="status">{t("product.loading")}</p>}
-      {!list.isError && list.data?.items.length === 0 && <p>{t("product.empty")}</p>}
-      {!list.isError && list.data?.items.map(({ code, version, data }) => (
-        <article className={panel + " wrap-anywhere"} key={code + ":" + version}>
-          <h2 className="font-mono text-lg font-semibold"><bdi dir="ltr">{code}</bdi></h2>
+      {!denied && !list.isError && list.data && <>
+        {!items.length && <p>{t("product.empty")}</p>}
+        {new Set(items.map(x => x.data.datasetVersion)).size > 1 && <p role="status">{t("product.mix")}</p>}
+        {items.map(report => {
+          const unit = list.data?.units.find(u => u.id === report.unitId);
+          return <article className={panel + " wrap-anywhere"} key={report.id + ":" + report.version}>
+            <div className={actions}>
+              <h2 className="font-mono text-lg font-semibold"><bdi>{report.code}</bdi></h2>
+              {unit && <bdi>{unitName(unit)}</bdi>}
+              <span>{report.shared ? t("product.shared") : t("product.private")}</span>
+              <a className="underline" href={"/insight?report=" + report.id}>{t("product.open")}</a>
+            </div>
+            {edit && report.owned && <div className={actions}>
+              <Button variant="outline" disabled={busy} onClick={() => {
+                setEditing(report.id);
+                requestAnimationFrame(() => document.querySelector<HTMLInputElement>('input[name="code"]')?.focus());
+              }}>{t("product.refresh")}</Button>
+              <Button variant="outline" disabled={busy} onClick={() => mutation.mutate({
+                action: "share", code: report.code, unitId: report.unitId, version: report.version, shared: !report.shared,
+              })}>{report.shared ? t("product.unshare") : t("product.share")}</Button>
+            </div>}
+            <Tiles report={report} scope={scope} />
+          </article>;
+        })}
+      </>}
+      {(page > 1 || list.data?.more) && <div className="flex flex-wrap items-center justify-between gap-3">
+        <Button variant="outline" disabled={busy || page === 1} onClick={() => setPage(page - 1)}>{t("product.previous")}</Button>
+        <span>{t("product.page")} {page}</span>
+        <Button variant="outline" disabled={busy || !list.data?.more} onClick={() => setPage(page + 1)}>{t("product.next")}</Button>
+      </div>}
+    </section>
+  );
+}
+
+function Tiles({ report, scope }: { report: Report; scope: string }) {
+  const { t, i18n } = useTranslation("common");
+  const [filters, setFilters] = useState<Period>();
+  const [revision, setRevision] = useState(report.version);
+  const historical = revision !== report.version;
+  const view = useQuery({
+    queryKey: ["insight", scope, report.id, revision, filters],
+    queryFn: () => readReport(report.id, revision, filters),
+    enabled: historical || !!filters, retry: false, gcTime: 0,
+  });
+  const file = useMutation({ mutationFn: () => download(report, filters), retry: false, gcTime: 0 });
+  const data = historical || filters ? view.data : report.data;
+  const date = new Intl.DateTimeFormat(i18n.language, { dateStyle: "medium", timeStyle: "short", timeZone: "Asia/Muscat" });
+  const currency = new Intl.NumberFormat(i18n.language, {
+    style: "currency", currency: "OMR", minimumFractionDigits: 3, maximumFractionDigits: 3,
+  });
+  const count = data?.groups.reduce((n, g) => n + g.count, 0) ?? 0;
+  const byCount = data?.metric === "posted-count-v1";
+  const failed = file.error ?? view.error;
+  const denied = failed instanceof ApiRequestError && [401, 403, 404].includes(failed.status);
+  if (denied) return <p role="alert">{t("product.denied")}</p>;
+  return <>
+    {report.history[0]?.action === "invalid" && <p role="alert">{t("product.invalidRun")}</p>}
+    {report.owned && <label>{t("product.history")}
+      <select className={select} value={revision} onChange={e => { setFilters(undefined); setRevision(Number(e.target.value)); }}>
+        <option value={report.version}>{t("product.latest")} · {report.version}</option>
+        {report.history.filter(e => e.version !== report.version && ["refresh", "save"].includes(e.action)).map(e =>
+          <option key={e.version} value={e.version}>{e.version} · {date.format(new Date(e.at))}</option>)}
+      </select>
+    </label>}
+    {failed && <p role="alert">{t("product.invalid")}</p>}
+    {view.isFetching && <p role="status">{t("product.loading")}</p>}
+    {!historical && <form key={JSON.stringify(filters)} className={actions} onSubmit={e => {
+      e.preventDefault(); file.reset(); setFilters(period(new FormData(e.currentTarget)));
+    }}>
+      <Dates defaults={filters ?? report.data} />
+      <Button type="submit">{t("product.apply")}</Button>
+      <Button type="reset" variant="outline" onClick={() => { file.reset(); setFilters(undefined); }}>{t("product.reset")}</Button>
+    </form>}
+    {data && !view.isError && <>
+      <p className={subtle}>{t("product.version")} · <bdi title={data.datasetVersion}>{data.datasetVersion.slice(0, 12)}</bdi> · <bdi>{data.metric}</bdi></p>
+      <p className={subtle}>{data.sourceAt ? t("product.sourceAt") + " · " + date.format(new Date(data.sourceAt)) : t("product.unknown")}</p>
+      {data.note && <p dir="auto">{data.note}</p>}
           <p className={subtle}>{t("product.imported")} · {date.format(new Date(data.importedAt))} · {data.sourceRows} {t("product.source")}</p>
           <p>{t("product.from")} <bdi>{data.from}</bdi> · {t("product.until")} <bdi>{data.until}</bdi></p>
           {data.groups.length === 0 ? <p>{t("product.noResults")}</p> : <>
-            <strong className="font-display text-2xl">{t("product.total")} · <bdi>{currency.format(data.totalBaisa / 1000)}</bdi></strong>
+            <div className="grid gap-3 sm:grid-cols-2">
+              <strong className={panel + (byCount ? " order-last" : "")}>{t("product.revenue")}<bdi className="text-2xl">{currency.format(data.totalBaisa / 1000)}</bdi></strong>
+              <strong className={panel}>{t("product.count")}<bdi className="text-2xl">{count.toLocaleString(i18n.language)}</bdi></strong>
+            </div>
             <div className="overflow-x-auto">
-              <table className="w-full text-start text-sm">
+              <table aria-label={t("product.filters")} className="w-full text-start text-sm">
                 <thead><tr>
                   <th scope="col" className="text-start">{t("product.region")}</th>
                   <th scope="col" className="text-end">{t("product.count")}</th>
@@ -96,7 +217,7 @@ export function InsightPage() {
                   <tr key={group.name} className="border-t border-[var(--color-border)]">
                     <th scope="row" className="py-3 text-start"><bdi>{group.name}</bdi>
                       <div aria-hidden="true" className="mt-1 h-2 rounded bg-[var(--color-primary)]"
-                        style={{ width: (group.baisa / Math.max(1, data.totalBaisa) * 100) + "%" }} />
+                        style={{ width: ((byCount ? group.count : group.baisa) / Math.max(1, byCount ? count : data.totalBaisa) * 100) + "%" }} />
                     </th>
                     <td className="text-end">{group.count}</td>
                     <td className="text-end tabular-nums"><bdi>{currency.format(group.baisa / 1000)}</bdi></td>
@@ -105,13 +226,9 @@ export function InsightPage() {
               </table>
             </div>
           </>}
-        </article>
-      ))}
-      {(page > 1 || list.data?.more) && <div className="flex flex-wrap items-center justify-between gap-3">
-        <Button variant="outline" disabled={busy || page === 1} onClick={() => setPage(page - 1)}>{t("product.previous")}</Button>
-        <span>{t("product.page")} {page}</span>
-        <Button variant="outline" disabled={busy || !list.data?.more} onClick={() => setPage(page + 1)}>{t("product.next")}</Button>
-      </div>}
-    </section>
-  );
+      {data.region && <p>{t("product.region")} · <bdi>{data.region}</bdi></p>}
+      {!historical && <Button className="justify-self-start" variant="outline" disabled={file.isPending}
+        onClick={() => file.mutate()}>{t("product.csv")}</Button>}
+    </>}
+  </>;
 }

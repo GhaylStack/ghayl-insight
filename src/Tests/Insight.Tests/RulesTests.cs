@@ -43,4 +43,45 @@ public sealed class RulesTests
         Assert.Single(Rules.Apply(null, zero, Actor, Now)!.Groups);
         Assert.Empty(Rules.Apply(null, zero with { From = Today }, Actor, Now)!.Groups);
     }
+
+    private static Change Import(string input) => new("June", 0, "save", input,
+        new DateOnly(2026, 6, 1), new DateOnly(2026, 7, 1), "posted-omr-v1", "region");
+
+    [Theory]
+    [InlineData("2026-02-30,A,posted,OMR,1")]
+    [InlineData("2026-06-01,A,posted,OMR,-1")]
+    [InlineData("2026-06-01,A,draft,OMR,1.5")]
+    [InlineData("2026-06-01,A,posted,OMR,1000000001")]
+    [InlineData("2026-06-01,A,pending,OMR,1")]
+    [InlineData("2026-06-01,A,posted,USD,1")]
+    public void RejectWholeBatch(string invalid) =>
+        Assert.Null(Rules.Apply(null, Import("2026-06-01,A,posted,OMR,1\n" + invalid), Actor, Now));
+
+    [Fact]
+    public void BatchAndGroupLimitsAreInclusive()
+    {
+        const string row = "2026-06-01,A,posted,OMR,1000000000";
+        var full = string.Join('\n', Enumerable.Repeat(row, 1000));
+        Assert.Equal(1_000_000_000_000L, Rules.Apply(null, Import(full.PadRight(64000)), Actor, Now)!.TotalBaisa);
+        Assert.Null(Rules.Apply(null, Import(full.PadRight(64001)), Actor, Now));
+        Assert.Null(Rules.Apply(null, Import(full + "\n" + row), Actor, Now));
+        var fifty = string.Join('\n', Enumerable.Range(1, 50).Select(i => $"2026-06-01,{i},posted,OMR,0"));
+        Assert.Equal(50, Rules.Apply(null, Import(fifty), Actor, Now)!.Groups.Count);
+        Assert.Null(Rules.Apply(null, Import(fifty + "\n" + row), Actor, Now));
+    }
+
+    [Fact]
+    public void RefilterAndExportExactPostedAmounts()
+    {
+        var change = Import("2026-06-01,مسقط,posted,OMR,1000\n2026-06-02,مسقط,posted,OMR,250\n2026-06-01,=x\"y,posted,OMR,500");
+        var data = Rules.Apply(null, change with { Metric = "posted-count-v1" }, Actor, Now)!;
+        Assert.Equal(1750, data.TotalBaisa);
+        Assert.Equal(3, data.Groups.Sum(g => g.Count));
+        var selected = Rules.Filter(data, data.From, data.Until, "مسقط");
+        Assert.Equal(1250, selected.TotalBaisa);
+        Assert.Contains("مسقط\",2,1250,1.250", Rules.Csv(selected, null), StringComparison.Ordinal);
+        Assert.Contains("\"'=x\"\"y\"", Rules.Csv(data, null), StringComparison.Ordinal);
+        Assert.Null(Rules.Apply(null, change with { Dimension = "sql" }, Actor, Now));
+        Assert.Null(Rules.Apply(data, change with { Action = "refresh" }, Guid.NewGuid(), Now));
+    }
 }

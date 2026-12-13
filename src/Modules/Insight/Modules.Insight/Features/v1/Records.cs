@@ -40,7 +40,7 @@ internal static class Records
 
     internal static async Task<IResult> ListAsync(InsightDbContext db, ICurrentUser user,
         IMultiTenantContextAccessor<AppTenantInfo> accessor, IOrganizationParticipants organizations,
-        HttpContext http, CancellationToken ct, Guid? reportId, int page = 1)
+        HttpContext http, Guid? reportId, CancellationToken ct, int page = 1)
     {
         http.Response.Headers.CacheControl = "no-store";
         var tenant = accessor.MultiTenantContext.TenantInfo?.Id;
@@ -138,8 +138,9 @@ internal static class Records
             .ConfigureAwait(false);
         if ((row?.Version ?? 0) != request.Version) return Results.Conflict();
         if (row is not null && row.UnitId != request.UnitId) return Results.Conflict();
-        var next = request.Action == "share" && row?.UnitId is not null && request.Text is null
-            ? Read(row) : Rules.Apply(row is null ? null : Read(row), request, actor, TimeProvider.System.GetUtcNow());
+        var prior = row is null ? null : Read(row);
+        var next = request.Action == "share" && row is not null && request.Text is null
+            ? prior : Rules.Apply(prior, request, actor, TimeProvider.System.GetUtcNow());
         if (next is null)
         {
             if (row is not null && request.Action == "refresh")

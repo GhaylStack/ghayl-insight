@@ -1,21 +1,48 @@
 import { apiFetch } from "@/lib/api-client";
 
-type Action = "save";
-type Details = {
-  from: string; until: string; importedAt: string; sourceRows: number; totalBaisa: number;
+const path = "/api/v1/insight/records";
+export type Period = { from: string; until: string; region: string };
+export type Details = Period & {
+  importedAt: string; sourceAt: string | null; sourceRows: number; totalBaisa: number;
+  metric: string; datasetVersion: string; note: string | null;
   groups: { name: string; count: number; baisa: number }[];
 };
+export type Report = {
+  id: string; code: string; version: number; unitId: string; shared: boolean; owned: boolean;
+  data: Details; history: { at: string; version: number; action: string }[];
+};
+export type Change = Pick<Report, "code" | "version" | "unitId" | "shared"> & {
+  action: "save" | "refresh" | "share"; text?: string; from?: string; until?: string;
+  region?: string; metric?: string; dimension?: string; sourceAt?: string; note?: string;
+};
+type Page = { items: Report[]; units: { id: string; name: string; arabicName?: string }[]; more: boolean };
 
-export type Change = { code: string; version: number; action: Action; text?: string; due?: string;
-  control?: string; location?: string; from?: string; until?: string; metric?: string; dimension?: string };
-type Page = { items: { code: string; version: number; data: Details }[]; more: boolean; today: string };
-
-export function getRecords(page: number) {
-  return apiFetch<Page>("/api/v1/insight/records?page=" + page);
+export function getRecords(page: number, id: string | null) {
+  const query = new URLSearchParams({ page: String(page) });
+  if (id) query.set("reportId", id);
+  return apiFetch<Page>(path + "?" + query, { cache: "no-store" });
 }
 
 export function saveRecord(change: Change) {
-  return apiFetch<{ code: string; version: number }>("/api/v1/insight/records", {
+  return apiFetch<{ id: string; code: string; version: number }>(path, {
     method: "POST", body: JSON.stringify(change),
   });
+}
+
+function query(revision: number, filters?: Period) {
+  return new URLSearchParams({ revision: String(revision), ...filters });
+}
+
+export function readReport(id: string, revision: number, filters?: Period) {
+  return apiFetch<Details>(path + "/" + id + "?" + query(revision, filters), { cache: "no-store" });
+}
+
+export async function download(report: Report, filters?: Period) {
+  const blob = await apiFetch<Blob>(path + "/" + report.id + "/csv?" + query(report.version, filters),
+    { responseType: "blob", cache: "no-store" });
+  const link = document.createElement("a");
+  link.href = URL.createObjectURL(blob);
+  link.download = "insight-" + report.code + ".csv";
+  link.click();
+  setTimeout(() => URL.revokeObjectURL(link.href), 1000);
 }
