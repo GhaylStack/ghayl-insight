@@ -93,3 +93,75 @@ Existing Windows 11 Pro, SDK 11.0.101, Docker Linux 29.10.1, PostgreSQL 18.7, Ru
 - A separate seeded run reached /health/ready HTTP 200. Chromium signed in with two independent Acme tenant administrator sessions at 360 px Arabic RTL and 1440 px English LTR, read the authenticated profile and opened /insight without horizontal overflow. On a separate empty PostgreSQL fixture, EF generated the reverse SQL and psql executed it with ON_ERROR_STOP. DbMigrator then restored the original schema, table, column name, type and nullability inventory. Result: reversed 20261213113736_InitialInsight to 0 reapplied 656 columns. No operational data was downgraded. The product live script passed with endpoints mapped to the isolated stack.
 
 Reproduce from the solution root using the project and filters in product.json. Use dotnet build src/GhaylInsight.slnx -c Release -warnaserror -m:2, dotnet test for each project with -c Release --no-build and the indicated filters, npm run build per client and the Chromium product spec with --workers=1. The live probe ran the Release API and Vite directly with test-only PostgreSQL, Valkey, RustFS and Mailpit. No stock Aspire startup, clean OS install, production data rollback, off-host object recovery or final CI pass is inferred.
+
+## Candidate checks
+
+Windows 11 Pro, .NET 11.0.101, Node 26.13.1, Chromium 159.0.8154.6, Docker Linux with PostgreSQL 18.7 and RustFS 1.0.7. All data was synthetic. Local run IDs use the Muscat date, commit and stage. [Acceptance criteria](ACCEPTANCE.md) and [recovery steps](AUDIT-RECOVERY.md).
+
+### 20261213-357607e
+
+Release application source `357607ee506739e34cba6a97bdb690b63eeb9406`. No migrations changed. The initial build flagged analyzer errors involving synchronous file access, logging and tests. After correction the complete solution compiled with zero warnings and zero errors. The dashboard production build succeeded. The initial mocked suite passed 14 cases. Adding two unsupported-definition cases brought the rerun to **16/16**. These browser routes mock transport and log failed realtime negotiation.
+
+| Release test project | Passed / total |
+| --- | --- |
+| Insight.Tests | 12/12 |
+| Auditing.Tests | 70/70 |
+| Identity.Tests | 405/405 |
+| Multitenancy.Tests | 105/105 |
+| Architecture.Tests | 64/64 |
+| Integration.Tests, selected | 122/122 |
+
+The integration TRX contained 10 Insight cases, 49 auditing, 29 impersonation, 18 session, 12 multitenancy and 4 eventing. No skips. Product HTTP checks covered revoked unit scope, foreign tenant and unit, owner and reader, anonymous, root, impersonated and missing grants. The scoped CSV audit assertion counted two exports by the expected owner. After the failed import, concurrent retry produced one new revision and one conflict. The aggregate and version checks included 10¹² baisa, 50 groups, posted zero, empty result and a historical snapshot. Malformed source, unknown fields, unapproved dimensions and expressions wrote no report.
+
+The separate live run used a disposable stack with Valkey and Mailpit, local HTTPS API on 16712, Vite on 16713, test-only credentials from the environment and real authenticated requests. DbMigrator apply with seed and demo provisioning yielded **598 distinct SQL audit rows**, 13 from the tenant catalog. Both English and Arabic completed save, reload, filter, download, failed refresh, retry, owner history, historical download suppression, zero, empty, sharing, denied reader writes, denied reader history, grant withdrawal, denied download and same-session reload. The reader checked Tab focus and page width at 375, 768 and 1280 px in both themes per language. The full owner journey used 1280 px English and 375 px Arabic. Assistive technology certification remains open.
+
+The table and CSV showed Muscat 1.250 OMR across 2 posted rows. Reset showed 1.750 and 3. The other unit’s 7,000 baisa and the draft and July boundary rows stayed excluded. The live SQL snapshot counted 1,136 events and 1,136 distinct IDs, including 33 catalog and 18 Insight changes. The transactional report log showed four exports, two failed validations, two saves, two shares and two refreshes. Neither live host produced a fallback file. Thirty sequential list requests had a sample p95 of 275.9 ms under shared-machine contention. This is not a capacity estimate. The disposable SMTP service lacked STARTTLS. Mail delivery was not accepted.
+
+### Failure analysis and regression coverage
+
+- The theme cache passed a request-owned TenantDbContext to shared factories. A deferred factory was released only after the request scope had been disposed. Both tenant and default fills now own their database scope. Two other paths abandoned a non-cancellable tenant lookup on cancellation. Session and event lookups now settle before disposing the scope.
+- The original worker skipped its final drain on cancellation, cleared an interrupted batch and left both queues unread. DbMigrator deliberately removes background workers, so it now explicitly drains provisioning events at shutdown. A nine-event mixed-lane test interrupts the first write after SQL commit and verifies all nine IDs once. An independent worker test exhausts three attempts, stages the two-event fallback with one ID already committed, restarts a new worker, then verifies both IDs, metadata and JSON payload. Corrupt input stays pending. Conflicting duplicates and failed fallback writes throw. Missing tenants are never silently acknowledged. These tests cover graceful stop and worker restart. Forced termination remains outside this guarantee.
+- A separate integration fixture started the worker before creating the audit schema. Its initial root insert produced one new JSONL event at 18:07:10 despite a green test suite. The same ignored file already held 346 records from earlier test databases. Those records were preserved and never imported into another deployment. The historical Linux event and complete call stack are unavailable. These results identify reproducible defects without attributing a specific historical event to an unobserved cause.
+- Report codes, snapshot data and payloads stay masked in entity audit diffs. HTTP auditing omits request and response bodies for this route. Export events remain transactional in the report schema.
+
+### Reproduction
+
+Use a clean checkout with restored dependencies. Run these commands in PowerShell from the product root.
+
+```powershell
+dotnet restore src/GhaylInsight.slnx
+dotnet build src/GhaylInsight.slnx -c Release --no-restore -warnaserror -m:2
+foreach ($name in 'Insight.Tests','Auditing.Tests','Identity.Tests','Multitenancy.Tests','Architecture.Tests') {
+    dotnet test "src/Tests/$name/$name.csproj" -c Release --no-build --logger trx
+    if ($LASTEXITCODE) { throw $name }
+}
+dotnet test src/Tests/Integration.Tests -c Release --no-build --logger trx --filter "FullyQualifiedName~ProductBoundaryTests|FullyQualifiedName~AuditLifecycleTests|FullyQualifiedName~TenantThemeTests|FullyQualifiedName~ImpersonationTests|FullyQualifiedName~Sessions|FullyQualifiedName~Auditing|FullyQualifiedName~DedicatedTenantRoutingTests"
+npm run build --prefix clients/dashboard
+Set-Location clients/dashboard
+node node_modules/@playwright/test/cli.js test tests/insight/records.spec.ts --project=chromium --workers=1
+```
+
+For the live run use [the disposable development harness](../scripts/verify-insight-live.cjs) per [cycle 2](QA-CYCLE-2.md). Map its loopback origins to the isolated API and dashboard. Use one API database per run and inspect the two hosts’ private fallback directories. Count audit IDs in the test database before and after the journeys. The direct API and Vite launch does not certify a fresh Windows installation or hosted CI.
+
+### 20261213-9dcd5c9
+
+Commit `4c3fb411ffa3096c58b456d940af141397493258` changes the effective permission cache key. It includes a length-delimited tenant ID and the checked user ID. The root caller's own permissions are cached under their claim tenant even when targeting another tenant by header. A role or group mutation invalidates the entry in the resolved tenant. Retire instances reading the old user-only key during rollout. No database migration or grant backfill is required.
+
+Commit `9dcd5c97757510de468b96a712acb686c9dc3a3a` prepares the disposable fixture's audit schema before publishing the first root catalog change. A separate attempt to compile the test project to an alternate output with dependencies disabled could not locate a referenced DLL. The regular solution build succeeded on all 65 projects with zero warnings and zero errors. The first focused run passed 20/21, including all 8 tenant-header and 2 group-role checks. The new root assertion also encountered unrelated synthetic events with the same source tag. These contained no entity table field. The follow-up distinguishes the synthetic markers and requires exactly one insert for the actual root catalog key.
+
+### 20261213-58d1049
+
+Commit `58d1049b000a365cff833ef4bed9c6cdc20647e6` changed only the lifecycle test after the full solution build. The targeted Release rebuild succeeded with zero warnings and errors. Scoped ESLint on the two dashboard sources and the browser spec passed.
+
+```powershell
+dotnet build src/Tests/Integration.Tests -c Release --no-restore --no-dependencies -m:1 -warnaserror
+dotnet test src/Tests/Integration.Tests/Integration.Tests.csproj -c Release --no-build --filter "FullyQualifiedName~ProductBoundaryTests|FullyQualifiedName~AuditLifecycleTests|FullyQualifiedName~TenantHeaderOverrideTests|FullyQualifiedName~GroupRolePermissionTests" --logger trx
+```
+
+Passed **21/21** with no skips. The four report boundaries, seven audit lifecycle cases, eight tenant-header cases and two group-role cases overlap the earlier run. The test checked an authorized warm cache for tenant A and rejected the same ID missing in tenant B. A cold root cache resolved the caller's own permissions while the header targeted another tenant. A group-only role granted access through both the permissions list and endpoint gate. The real root insert persisted exactly once. The pre-existing fixture fallback remained at 492,718 bytes with unchanged modification time across both runs after the migration-order correction.
+
+### 20261213-58d1049-live-2
+
+The first live follow-up returned a nonzero Node exit after the expected reader denials. Its sanitized output did not identify the failing assertion. Review found that a pending authorization refresh could satisfy the reload listener. The rerun used the application at `58d1049` and the browser harness at `89fb46870fa95ad161d3efe91f4af55292894b81`. The local runner records the application SHA at startup and reads the script after the separate login probe. The revised script asserts an empty list response after denial **before** registering a fresh listener for reload.
+
+Both connected language journeys and all 12 reader layout samples passed. The new database again had 598 distinct audit IDs after provisioning, 13 from the tenant catalog. After both journeys the SQL snapshot contained **1,131 rows and 1,131 distinct IDs**, 33 catalog events and 18 Insight changes. Transactional actions comprised four exports, two invalid-row attempts, two refreshes, two saves and two shares. No live fallback file was present and captured startup diagnostics contained no disposed-context exception. The local SMTP limitation and canceled-request diagnostics remain. Thirty sequential reads had a sample p95 of 347.8 ms. This run used disposable infrastructure. Shutdown and replay evidence comes from the controlled worker tests above.

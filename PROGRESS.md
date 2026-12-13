@@ -66,3 +66,15 @@ After `3c22f42`, readers receive the latest refresh warning without the owner's 
 ## Windows checkpoint · 4201713
 
 Release build, 11/11 unit, 64/64 architecture, 3/3 product HTTP and 106/106 additional HTTP tests passed. Chromium mocked suite, 14 passed. Connected login passed in both languages. See [test evidence](docs/TEST-EVIDENCE.md). Resume with clean Windows startup, data-preserving recovery, paired off-host recovery and remaining scope scenarios. Keep the draft open.
+
+## Insight candidate · 2026-12-13
+
+- `357607e` introduced independent tenant lookup and cache scopes, shutdown drainage, explicit audit replay, masked payloads, bilingual import failure details and stronger verification. The Release build, 656 unit/architecture cases, 122 selected Docker-backed cases, dashboard production build, 16 mocked browser cases and connected Arabic and English journeys passed.
+- `4c3fb41` partitions effective permission cache entries by the user's home tenant. Root operators keep the claim tenant for their own permissions. Mutations evict the resolved tenant's entry. No grant, session or permission rows are rewritten. Retire older binaries together to prevent continued use of the legacy cache namespace.
+- `9dcd5c9` changes the integration fixture to prepare the audit table before publishing the first root insert. The API does not own production migrations. The full Release rebuild passed.
+- `58d1049` isolated synthetic markers from real catalog events. All 21 focused cases passed, including the cold root override and warm cross-tenant cache denial. The first real root audit event was present exactly once.
+- `89fb468` separates the in-session revocation response from the subsequent page reload. Both connected language journeys passed on a fresh stack. SQL showed 1,131 distinct audit IDs and four report exports with no new live fallback file.
+
+Read [acceptance](docs/ACCEPTANCE.md), [test evidence](docs/TEST-EVIDENCE.md), [audit recovery](docs/AUDIT-RECOVERY.md) and [remaining gates](RELEASE-CHECKLIST.md). The original Linux fallback cannot be matched to SQL without its source environment. Preserve any existing local fallback files separately. No merge or publication was performed.
+
+عُزلت ذاكرة الصلاحيات بحسب المستأجر، وأضيف اختبار لإغلاق الخدمة واستعادة أحداث التدقيق بعد إعادة التشغيل. بقيت السجلات القديمة في بيئتها، ولا يجوز نقلها إلى قاعدة اختبار أخرى. راجع أدلة القبول وبوابات الإصدار قبل النشر.
