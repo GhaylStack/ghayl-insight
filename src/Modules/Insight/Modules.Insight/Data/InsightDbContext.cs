@@ -30,7 +30,12 @@ public sealed class InsightDbContext : BaseDbContext
         entry.Property(row => row.Code).HasMaxLength(64);
         entry.Property(row => row.Version).IsConcurrencyToken();
         entry.Property(row => row.Payload).HasColumnType("jsonb");
-        entry.HasIndex(row => new { row.TenantId, row.Code }).IsUnique();
+        entry.HasIndex(row => new { row.TenantId, row.OwnerId, row.Code }).IsUnique();
+        entry.HasIndex(row => new { row.TenantId, row.UnitId, row.Shared });
+        var audit = modelBuilder.Entity<ReportEvent>();
+        audit.Property(x => x.Snapshot).HasColumnType("jsonb");
+        audit.ToTable("ReportEvents");
+        audit.HasIndex(x => new { x.TenantId, x.RecordId, x.At });
         base.OnModelCreating(modelBuilder);
     }
 }
@@ -39,7 +44,23 @@ internal sealed class Entry
 {
     public Guid Id { get; init; } = Guid.NewGuid();
     public required string TenantId { get; init; }
+    public required Guid OwnerId { get; init; }
+    public required Guid UnitId { get; init; }
+    public bool Shared { get; set; }
     public required string Code { get; init; }
     public int Version { get; set; }
     public required string Payload { get; set; }
+}
+
+internal sealed class ReportEvent
+{
+    public Guid Id { get; init; } = Guid.NewGuid();
+    public required string TenantId { get; init; }
+    public required Guid RecordId { get; init; }
+    public required Guid ActorId { get; init; }
+    public required string Action { get; init; }
+    public string? Snapshot { get; init; }
+    public required int Version { get; init; }
+    public required DateTimeOffset At { get; init; }
+    public required bool Shared { get; init; }
 }

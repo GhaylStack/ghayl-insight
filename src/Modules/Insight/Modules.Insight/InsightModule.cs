@@ -1,3 +1,4 @@
+using GhaylInsight.Modules.Organizations.Contracts;
 using Asp.Versioning;
 using GhaylInsight.Framework.Persistence;
 using GhaylInsight.Framework.Shared.Constants;
@@ -24,6 +25,7 @@ public sealed class InsightModule : IModule
     {
         ArgumentNullException.ThrowIfNull(builder);
         PermissionConstants.Register(InsightPermissions.All);
+        builder.Services.AddSingleton<IOrganizationScopePermissions, InsightScope>();
         builder.Services.AddHeroDbContext<InsightDbContext>();
         builder.Services.AddScoped<IDbInitializer, InsightDbInitializer>();
     }
@@ -44,7 +46,17 @@ public sealed class InsightModule : IModule
 
         group.MapGet("/records", Records.ListAsync).WithName("ListInsightRecords")
             .RequirePermission(InsightPermissions.View);
+        group.MapGet("/records/{id:guid}", Records.SnapshotAsync).WithName("ReadInsightSnapshot")
+            .RequirePermission(InsightPermissions.View);
+        group.MapGet("/records/{id:guid}/csv", Records.ExportAsync).WithName("ExportInsightRecord")
+            .RequirePermission(InsightPermissions.View);
         group.MapPost("/records", Records.SaveAsync).WithName("SaveInsightRecord")
+            .RequirePermission(InsightPermissions.View)
             .RequirePermission(InsightPermissions.Manage);
     }
+}
+
+internal sealed class InsightScope : IOrganizationScopePermissions
+{
+    public IReadOnlyCollection<string> Permissions { get; } = [InsightPermissions.View, InsightPermissions.Manage];
 }

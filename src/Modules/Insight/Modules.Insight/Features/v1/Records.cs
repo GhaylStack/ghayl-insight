@@ -1,3 +1,6 @@
+using System.Text;
+using GhaylInsight.Modules.Insight.Contracts.Authorization;
+using GhaylInsight.Modules.Organizations.Contracts;
 using System.Text.Json;
 using Finbuckle.MultiTenant.Abstractions;
 using GhaylInsight.Framework.Core.Context;
@@ -22,23 +25,101 @@ internal static class Records
         JsonSerializer.Deserialize<Document>(entry.Payload, JsonSerializerOptions.Web)
         ?? throw new InvalidDataException();
 
+    private static IQueryable<Entry> Visible(InsightDbContext db, string tenant, Guid actor, Guid[] units) =>
+        db.Entries.AsNoTracking().Where(x => x.TenantId == tenant &&
+            (x.OwnerId == actor || x.Shared) &&
+            units.Contains(x.UnitId));
+
+    private static void Log(InsightDbContext db, Entry row, Guid actor, string action) =>
+        db.Add(new ReportEvent
+        {
+            TenantId = row.TenantId, RecordId = row.Id, ActorId = actor, Action = action,
+            Snapshot = action is "save" or "refresh" ? row.Payload : null,
+            At = TimeProvider.System.GetUtcNow(), Version = row.Version, Shared = row.Shared
+        });
+
     internal static async Task<IResult> ListAsync(InsightDbContext db, ICurrentUser user,
-        IMultiTenantContextAccessor<AppTenantInfo> accessor, CancellationToken ct, int page = 1)
+        IMultiTenantContextAccessor<AppTenantInfo> accessor, IOrganizationParticipants organizations,
+        HttpContext http, CancellationToken ct, Guid? reportId, int page = 1)
     {
+        http.Response.Headers.CacheControl = "no-store";
         var tenant = accessor.MultiTenantContext.TenantInfo?.Id;
-        if (!Allowed(tenant, user.GetTenant(), user.GetUserId())) return Results.Forbid();
+        var actor = user.GetUserId();
+        if (!Allowed(tenant, user.GetTenant(), actor) || http.User.HasClaim(c => c.Type == ClaimConstants.ActorSubject))
+            return Results.Forbid();
         if (page is < 1 or > 100000) return Results.BadRequest();
-        var rows = await db.Entries.AsNoTracking().Where(x => x.TenantId == tenant)
-            .OrderBy(x => x.Code).Skip((page - 1) * 20).Take(21).ToListAsync(ct).ConfigureAwait(false);
+        var units = await organizations.ListActiveUnitsAsync(InsightPermissions.View, ct).ConfigureAwait(false);
+        var rows = await Visible(db, tenant!, actor, units.Select(u => u.Id).ToArray())
+            .Where(x => reportId == null || x.Id == reportId)
+            .OrderBy(x => x.Code).ThenBy(x => x.Id).Skip((page - 1) * 20).Take(21).ToListAsync(ct).ConfigureAwait(false);
+        var ids = rows.Take(20).Select(x => x.Id).ToArray();
+        var history = await db.Set<ReportEvent>().AsNoTracking()
+            .Where(x => x.TenantId == tenant && ids.Contains(x.RecordId) && x.Action != "export")
+            .GroupBy(x => x.RecordId).Select(g => new { Id = g.Key, Events = g.OrderByDescending(x => x.At)
+                .Take(10).Select(e => new { e.Version, e.At, e.Action, e.Shared }).ToArray() })
+            .ToListAsync(ct).ConfigureAwait(false);
         return Results.Ok(new
         {
-            more = rows.Count > 20,
+            units, more = rows.Count > 20,
             today = Rules.Today(TimeProvider.System.GetUtcNow()),
-            items = rows.Take(20).Select(x => new { x.Code, x.Version, data = Read(x) }).ToArray()
+            items = rows.Take(20).Select(x => new
+            {
+                x.Id, x.Code, x.UnitId, x.Shared, x.Version, owned = x.OwnerId == actor, data = Read(x) with { Days = [] },
+                history = history.Where(g => g.Id == x.Id).SelectMany(g => g.Events).OrderByDescending(e => e.At)
+                    .Select(e => new { e.Version, e.At, e.Action, e.Shared }).ToArray()
+            }).ToArray()
         });
     }
 
-    internal static async Task<IResult> SaveAsync(Change request, InsightDbContext db, ICurrentUser user,
+    internal static async Task<IResult> SnapshotAsync(Guid id, int revision, DateOnly? from, DateOnly? until,
+        string? region, InsightDbContext db, ICurrentUser user, IMultiTenantContextAccessor<AppTenantInfo> accessor,
+        IOrganizationParticipants organizations, HttpContext http, CancellationToken ct)
+    {
+        http.Response.Headers.CacheControl = "no-store";
+        var tenant = accessor.MultiTenantContext.TenantInfo?.Id;
+        var actor = user.GetUserId();
+        if (!Allowed(tenant, user.GetTenant(), actor) || http.User.HasClaim(c => c.Type == ClaimConstants.ActorSubject))
+            return Results.Forbid();
+        var units = await organizations.ListActiveUnitsAsync(InsightPermissions.View, ct).ConfigureAwait(false);
+        var row = await Visible(db, tenant!, actor, units.Select(u => u.Id).ToArray())
+            .SingleOrDefaultAsync(x => x.Id == id, ct).ConfigureAwait(false);
+        if (row is null) return Results.NotFound();
+        var data = Read(row);
+        if (revision != row.Version)
+        {
+            if (row.OwnerId != actor) return Results.NotFound();
+            var snapshot = await db.Set<ReportEvent>().Where(e => e.RecordId == id && e.TenantId == tenant &&
+                e.Version == revision && e.Snapshot != null).Select(e => e.Snapshot).SingleOrDefaultAsync(ct).ConfigureAwait(false);
+            if (snapshot is null) return Results.NotFound();
+            data = JsonSerializer.Deserialize<Document>(snapshot, JsonSerializerOptions.Web)!;
+        }
+        if ((from ?? data.From) >= (until ?? data.Until) || region?.Length > 160) return Results.BadRequest();
+        return Results.Ok(Rules.Filter(data, from ?? data.From, until ?? data.Until, region ?? data.Region) with { Days = [] });
+    }
+
+    internal static async Task<IResult> ExportAsync(Guid id, int revision, string? region, DateOnly? from, DateOnly? until,
+        InsightDbContext db, ICurrentUser user, IMultiTenantContextAccessor<AppTenantInfo> accessor,
+        IOrganizationParticipants organizations, HttpContext http, CancellationToken ct)
+    {
+        http.Response.Headers.CacheControl = "no-store";
+        var tenant = accessor.MultiTenantContext.TenantInfo?.Id;
+        var actor = user.GetUserId();
+        if (!Allowed(tenant, user.GetTenant(), actor) || http.User.HasClaim(c => c.Type == ClaimConstants.ActorSubject))
+            return Results.Forbid();
+        var units = await organizations.ListActiveUnitsAsync(InsightPermissions.View, ct).ConfigureAwait(false);
+        var row = await Visible(db, tenant!, actor, units.Select(u => u.Id).ToArray())
+            .SingleOrDefaultAsync(x => x.Id == id, ct).ConfigureAwait(false);
+        if (row is null) return Results.NotFound();
+        if (revision != row.Version) return Results.Conflict();
+        var data = Read(row);
+        if ((from ?? data.From) >= (until ?? data.Until) || region?.Length > 160) return Results.BadRequest();
+        var csv = Rules.Csv(Rules.Filter(data, from ?? data.From, until ?? data.Until, region ?? data.Region), region);
+        Log(db, row, actor, "export");
+        await db.SaveChangesAsync(ct).ConfigureAwait(false);
+        return Results.File(Encoding.UTF8.GetBytes(csv), "text/csv; charset=utf-8", $"insight-{row.Code}.csv");
+    }
+
+    internal static async Task<IResult> SaveAsync(Change request, IOrganizationParticipants organizations, InsightDbContext db, ICurrentUser user,
         IMultiTenantContextAccessor<AppTenantInfo> accessor, HttpContext http, CancellationToken ct)
     {
         var tenant = accessor.MultiTenantContext.TenantInfo?.Id;
@@ -48,15 +129,32 @@ internal static class Records
         var code = Rules.Normalize(request.Code);
         if (code is null || request.Version < 0) return Results.BadRequest();
 
-        var row = await db.Entries.SingleOrDefaultAsync(x => x.TenantId == tenant && x.Code == code, ct)
+        if (request.UnitId is not Guid unit ||
+            (!await organizations.IsActiveUnitAsync(unit, ct).ConfigureAwait(false) ||
+             !await organizations.HasScopeAsync(actor, unit, InsightPermissions.View, ct).ConfigureAwait(false) ||
+             !await organizations.HasScopeAsync(actor, unit, InsightPermissions.Manage, ct).ConfigureAwait(false)))
+            return Results.Forbid();
+        var row = await db.Entries.SingleOrDefaultAsync(x => x.TenantId == tenant && x.OwnerId == actor && x.Code == code, ct)
             .ConfigureAwait(false);
         if ((row?.Version ?? 0) != request.Version) return Results.Conflict();
-        var next = Rules.Apply(row is null ? null : Read(row), request, actor, TimeProvider.System.GetUtcNow());
-        if (next is null) return Results.UnprocessableEntity();
+        if (row is not null && row.UnitId != request.UnitId) return Results.Conflict();
+        var next = request.Action == "share" && row?.UnitId is not null && request.Text is null
+            ? Read(row) : Rules.Apply(row is null ? null : Read(row), request, actor, TimeProvider.System.GetUtcNow());
+        if (next is null)
+        {
+            if (row is not null && request.Action == "refresh")
+            {
+                Log(db, row, actor, "invalid");
+                await db.SaveChangesAsync(ct).ConfigureAwait(false);
+            }
+            return Results.UnprocessableEntity();
+        }
         var payload = JsonSerializer.Serialize(next, JsonSerializerOptions.Web);
         if (row is null)
         {
-            db.Entries.Add(new Entry { TenantId = tenant!, Code = code, Version = 1, Payload = payload });
+            row = new Entry { TenantId = tenant!, OwnerId = actor, UnitId = unit,
+                Code = code, Version = 1, Payload = payload };
+            db.Entries.Add(row);
         }
         else
         {
@@ -64,10 +162,12 @@ internal static class Records
             row.Version++;
         }
 
+        row.Shared = request.Shared;
+        Log(db, row, actor, request.Action);
         try
         {
             await db.SaveChangesAsync(ct).ConfigureAwait(false);
-            return Results.Ok(new { code, version = request.Version + 1 });
+            return Results.Ok(new { row.Id, code, row.Version });
         }
         catch (DbUpdateConcurrencyException)
         {

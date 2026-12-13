@@ -1,3 +1,5 @@
+using System.Security.Cryptography;
+using System.Text;
 using GhaylInsight.Modules.Insight.Contracts.v1;
 
 namespace GhaylInsight.Modules.Insight.Features.v1;
@@ -21,7 +23,9 @@ internal static class Rules
 
     internal static Document? Apply(Document? current, Change change, Guid actor, DateTimeOffset now)
     {
-        if (current is not null || change.Action != "save" || change.Metric != "posted-omr-v1" ||
+        if ((current is null ? change.Action != "save" : change.Action != "refresh" || current.Author != actor) ||
+            change.Shared && change.UnitId is null || change.SourceAt > now || change.Metric is not ("posted-omr-v1" or "posted-count-v1") ||
+            change.Note is not null && !Valid(change.Note) || change.Region is not null && !Valid(change.Region) ||
             change.Dimension != "region" || change.From is not DateOnly start ||
             change.Until is not DateOnly end || end <= start ||
             change.Text is not { Length: > 0 and <= 64000 } input) return null;
@@ -29,7 +33,8 @@ internal static class Rules
         var culture = System.Globalization.CultureInfo.InvariantCulture;
         var rows = input.Trim().Split('\n');
         if (rows.Length > 1000) return null;
-        var buckets = new Dictionary<string, Region>(StringComparer.Ordinal);
+        var days = new Dictionary<(DateOnly, string), Daily>();
+        var regions = new HashSet<string>(StringComparer.Ordinal);
         foreach (var row in rows)
         {
             var fields = row.Split(',', StringSplitOptions.TrimEntries);
@@ -38,14 +43,44 @@ internal static class Rules
                 !Valid(fields[1]) || fields[2] is not ("posted" or "draft") || fields[3] != "OMR" ||
                 !long.TryParse(fields[4], System.Globalization.NumberStyles.None, culture, out var amount) ||
                 amount > 1_000_000_000) return null;
-            if (fields[2] != "posted" || day < start || day >= end) continue;
             string region = fields[1];
-            var prior = buckets.GetValueOrDefault(region) ?? new Region(region, 0, 0);
-            buckets[region] = prior with { Baisa = prior.Baisa + amount, Count = prior.Count + 1 };
-            if (buckets.Count > 50) return null;
+            regions.Add(region);
+            if (regions.Count > 50) return null;
+            if (fields[2] != "posted") continue;
+            var key = (day, region);
+            var prior = days.GetValueOrDefault(key) ?? new Daily(day, region, 0, 0);
+            days[key] = prior with { Baisa = prior.Baisa + amount, Count = prior.Count + 1 };
         }
-        return new Document(change.Metric, change.Dimension, start, end, actor, now, rows.Length,
-            buckets.Values.OrderByDescending(group => group.Baisa).ThenBy(group => group.Name, StringComparer.Ordinal).ToArray(),
-            buckets.Values.Sum(group => group.Baisa));
+        var report = new Document(change.Metric, change.Dimension, start, end, actor, now, rows.Length,
+            [], 0, change.SourceAt?.ToUniversalTime(),
+            Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(input.Trim().ReplaceLineEndings("\n")))),
+            days.Values.ToArray(), change.Region?.Trim(), change.Note?.Trim());
+        return Filter(report, start, end, report.Region);
+    }
+
+    internal static Document Filter(Document report, DateOnly start, DateOnly end, string? region)
+    {
+        var groups = report.Days.Where(d => d.Day >= start && d.Day < end &&
+                (string.IsNullOrEmpty(region) || d.Name == region))
+            .GroupBy(d => d.Name, StringComparer.Ordinal)
+            .Select(g => new Region(g.Key, g.Sum(d => d.Baisa), g.Sum(d => d.Count)))
+            .OrderByDescending(g => report.Metric == "posted-count-v1" ? g.Count : g.Baisa)
+            .ThenBy(g => g.Name, StringComparer.Ordinal).ToArray();
+        return report with { Groups = groups, TotalBaisa = groups.Sum(g => g.Baisa),
+            From = start, Until = end, Region = region };
+    }
+
+    internal static string Csv(Document report, string? region)
+    {
+        var output = new StringBuilder("\uFEFFRegion,PostedRows,Baisa,OMR,From,UntilExclusive,Metric,DatasetVersion\r\n");
+        foreach (var group in report.Groups)
+        {
+            if (!string.IsNullOrEmpty(region) && group.Name != region) continue;
+            var name = group.Name.Replace("\"", "\"\"", StringComparison.Ordinal);
+            if (!char.IsLetterOrDigit(name[0])) name = "'" + name;
+            output.Append(System.Globalization.CultureInfo.InvariantCulture,
+                $"\"{name}\",{group.Count},{group.Baisa},{group.Baisa / 1000m:F3},{report.From:yyyy-MM-dd},{report.Until:yyyy-MM-dd},{report.Metric},{report.DatasetVersion}\r\n");
+        }
+        return output.ToString();
     }
 }
