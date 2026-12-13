@@ -51,3 +51,7 @@ dotnet test src/Tests/Integration.Tests -c Release --no-build --filter "FullyQua
 ```
 
 ابقَ على فرع التنفيذ نفسه. تحقّق من إصدار SDK ‏11.0.101 وNode ‏26.14.0 ومن تشغيل حاويات Linux. أوقف التسلسل عند الخطأ. بعد نجاح الفحوص شغّل `.\run-local.cmd` في بيئة تطوير معزولة. سجّل نتائج Windows في أدلة الاختبار دون تعديل ملف المصفوفة.
+
+### Final Linux check · آخر فحص
+
+`729a36d` application source passed the Release build with warnings as errors and 77/77 focused backend tests (64 architecture, 10 unit, 3 HTTP). Session and file isolation previously passed 5/5. Resume with the Windows laptop checks above. No connection to the physical laptop was available from the cloud session.

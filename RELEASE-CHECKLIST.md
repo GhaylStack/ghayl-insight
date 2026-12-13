@@ -5,6 +5,7 @@ Development candidate only. The coordinator owns release gates and publication. 
 - [x] Pinned source, notices, Tajawal license, detached solution and initial schema checked in.
 - [x] Review of three official competitor sources. No competitor code imported.
 - [x] Local operator approval, scoped private reports, two metric tiles, filters, note, version history and authorized CSV implemented.
+- [x] Release build with warnings as errors, 64 architecture, 10 domain and 3 HTTP tests after the route group correction.
 - [x] Local PostgreSQL upgrade, second application and logical restoration rehearsal with synthetic records.
 - [x] Local web builds, lint without errors, dependency scans, bilingual handbook and Chromium coverage.
 - [ ] Obtain green hosted checks for the exact reviewed revision. Baseline Actions were blocked by billing. The existing triggers do not cover this draft target. No billing or workflow changes were made.

@@ -62,3 +62,9 @@ Linux cloud, .NET SDK 11.0.101, Node 26.14.0, Docker 29.9.2, PostgreSQL 18.7 Alp
 ## ملخص التحقق
 
 نجح بناء الحل والواجهتين واختبارات الوحدة العشرة واختبارات HTTP الثلاثة وخمسة اختبارات لعزل الملفات والجلسات على النسخ المذكورة. نجحت ١٤ حالة متصفح بمحاكاة HTTP على نسخة الإنتاج، ونجح الحفظ وإعادة الفتح والتصفية والتصدير باللغتين مع الخادم الفعلي. استُعيدت عشرة آلاف سجل تجريبي وتطابقت البصمة. بقي تشغيل Aspire الكامل ومراجعة التدقيق وإعادة فحوص Windows وActions على النسخة النهائية. لا تعني النتائج المحلية موافقة على النشر.
+
+## Final backend rerun before laptop handoff
+
+The source correction in `729a36d` removed HttpContext from the report handlers. The same application sources are present at `2aa0b19`. The full Release build using the command above succeeded with 65 projects, 0 warnings and 0 errors. The three focused Release test processes with `--no-build` produced 64/64 architecture, 10/10 Insight and 3/3 ProductBoundaryTests, with 0 failures and 0 skips. `python3 .github/scripts/check-product.py --results` verified the TRX selections. The earlier browser and session/file runs were separate. Full clean startup, hosted gates and audit review are still open.
+
+نجح البناء بعد فصل سياق HTTP عن معالجات التقارير، ونجحت ٦٤ حالة معمارية وعشر حالات وحدة وثلاث حالات HTTP بلا إخفاق أو تخطٍّ. بقيت بوابات التشغيل النظيف والتحقق المستضاف ومراجعة التدقيق.
