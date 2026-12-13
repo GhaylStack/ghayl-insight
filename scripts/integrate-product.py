@@ -27,9 +27,7 @@ for name in ["Api", "DbMigrator", "Migrations.PostgreSQL"]:
     if name.startswith("Migrations"):
         continue
     api = base / "Program.cs"
-    for token in ["Contracts.CatalogContractsMarker", "CatalogModule"]:
-        old = f"        typeof({app}.Modules.Catalog." + token + "),"
-        insert(api, old, old.replace("Catalog", module))
+    # Insight uses minimal API handlers. Only assemblies containing Mediator messages belong in its source generator.
     insert(api, "    typeof(CatalogModule).Assembly,",
            f"    typeof({app}.Modules.{module}.{module}Module).Assembly,")
 
