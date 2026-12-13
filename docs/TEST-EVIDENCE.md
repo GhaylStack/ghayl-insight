@@ -78,3 +78,5 @@ After `3c22f42`, readers receive the latest refresh warning without the owner's 
 تظهر للمشاهد نتيجة آخر تحديث دون سجل المالك، وتتطابق تصفية المنطقة بين التقرير وملف التصدير.
 
 Recheck I04, I07, I08 and I09 with Insight.Tests, ProductBoundaryTests and tests/insight/records.spec.ts on this candidate. Confirm owner-only history, reader warnings across sharing, and identical trimmed region totals on screen and in CSV.
+
+After `00b5127`, both validation scripts specify UTF-8 explicitly for product metadata, documentation, provenance and the solution. Both commands passed on Windows without setting PYTHONUTF8.
