@@ -32,3 +32,33 @@ cd clients/dashboard
 npx --no-install playwright install chromium
 npm run test:e2e -- --project=chromium tests/insight/records.spec.ts
 ```
+
+## Local evidence · 2026-12-13
+
+Linux cloud, .NET SDK 11.0.101, Node 26.14.0, Docker 29.9.2, PostgreSQL 18.7 Alpine and RustFS 1.0.7. Results below describe specific working trees. The final commit includes documentation. No hosted success or Windows runtime success is inferred.
+
+| Command or exercise | Observed result |
+| --- | --- |
+| `python3 scripts/bootstrap-foundation.py ../starter` then `python3 scripts/integrate-product.py` | GhaylStack 8de49efb83121816f5842628946ce6a6096fc94b, template 1.1.0, 2,995 files copied. Existing overlays retained. |
+| `python3 scripts/prepare-migrations.py` and `python3 .github/scripts/check-product.py` | InitialInsight 20261213113736 and snapshot. Added solution restore for clean EF metadata, removed invalid Mediator generator entries, normalized the class name for CA1707 and S101. Repeated generation skipped. |
+| `dotnet build src/GhaylInsight.slnx -c Release --no-restore -warnaserror` | 65 projects built, zero warnings or errors with the migration naming correction in 21eb234. Rebuild with 7667282 endpoint naming also compiled. |
+| Release tests above using `--no-build` | 21eb234 source, 10/10 Insight cases and 3/3 ProductBoundaryTests with real Testcontainers HTTP fixture. Cross-tenant and cross-unit denial, owner-only history, revocation, invalid import, concurrent create and refresh, stale CSV. Architecture 63/64 due to feature dependency on HttpContext. The intermediate rename at 7667282 caused two endpoint convention failures (62/64). The group filter correction is in 729a36d. |
+| `dotnet test src/Tests/Integration.Tests -c Release --no-build --filter "FullyQualifiedName~SessionTenantIsolationTests\|FullyQualifiedName~FileTenantIsolationTests"` | 5/5 passed on the first successful build. |
+| `dotnet package list --project src/GhaylInsight.slnx --vulnerable --include-transitive --no-restore` | All 65 projects reported no known vulnerable packages from the configured sources. Resolved Finbuckle.MultiTenant 10.2.0. |
+| `npm audit` at root and with `--prefix clients/admin` and `--prefix clients/dashboard` | 0 known advisories in each audit. |
+| `npm ci`, `npm run build` and `npm run lint` in each web client | Both production builds succeeded. ESLint zero errors, 8 admin and 12 dashboard warnings. |
+| `npm run test:e2e -- --project=chromium tests/insight/records.spec.ts --workers=1` in clients/dashboard | 14/14 against Vite preview of built client, mocked HTTP. English/Arabic, light/dark, 375/768/1280 px, keyboard filtering and revocation on reload. Earlier Vite development runs under build contention timed out on reload (13/14 and 12/14). No test timeout changed. |
+| `npm ci --ignore-scripts --no-audit --no-fund`, `node scripts/build-docs.mjs`, `git diff --exit-code -- site` | Clean Linux clone at 21eb234, 18 articles, bilingual search, no site drift. Recovery and live-test instructions subsequently added and rendered. |
+
+### Live checks
+
+- Ran the Release DbMigrator with `apply --seed`, `apply`, and `list-pending` on a disposable database. Both applies succeeded. The catalog reported zero pending. The module initializer applied Insight only on the first run. A sample indexed tenant/unit list query over 10,000 synthetic records returned 21 rows in 0.816 ms with EXPLAIN ANALYZE. This measures SQL alone.
+- Ran `pg_dump -Fc` and `pg_restore --exit-on-error` to a distinct empty database. Compared 10,000 rows and a deterministic digest of ordered IDs and codes. These matched. This was a schema and synthetic record rehearsal, not a full business recovery drill.
+- Ran the Release API directly with local PostgreSQL and Valkey. Both `/health/live` and `/health/ready` returned 200, 16 registered checks healthy. Chromium against the built dashboard saved and reopened June reports in both languages and verified Muscat CSV (2 rows, 1,250 baisa). The API confirmed 1,750 baisa per full report. Two save and two export events were found. First run p95 501.8 ms over 30 sequential GETs. The repeat with `node scripts/verify-insight-live.cjs` and 7667282 handlers passed both languages, p95 1,787.8 ms during compilation. No load acceptance asserted.
+- Initial live logs showed disposed TenantDbContext queries and a single tenant entity-change audit fallback entry. The second run showed no disposed-context exception. Cause not established. Review audit persistence separately before launch. The fallback and local configuration are ignored by Git.
+- Clean `bash run-local.sh` started Aspire but PostgreSQL, RustFS and Valkey images failed to build. `docker build --target valkey-alpine deploy/docker/maintenance` reproduced Alpine v3.24 index TLS failures and exit 99. No checks were disabled. Direct API and Testcontainers runs used isolated services.
+- [Independent Windows record](https://github.com/GhaylStack/ghayl-insight/blob/a7a278a/WINDOWS-VERIFICATION.md) recorded 10/10 unit tests at 6acd6ad and HTTP compilation blocked by CA1707/S101 before 21eb234. Repeat on the current head. [Prepare](https://github.com/GhaylStack/ghayl-insight/actions/runs/49101465261) and [CI](https://github.com/GhaylStack/ghayl-insight/actions/runs/49101465181) failed before hosted validation. The coordinator confirmed billing blocked runner allocation.
+
+## ملخص التحقق
+
+نجح بناء الحل والواجهتين واختبارات الوحدة العشرة واختبارات HTTP الثلاثة وخمسة اختبارات لعزل الملفات والجلسات على النسخ المذكورة. نجحت ١٤ حالة متصفح بمحاكاة HTTP على نسخة الإنتاج، ونجح الحفظ وإعادة الفتح والتصفية والتصدير باللغتين مع الخادم الفعلي. استُعيدت عشرة آلاف سجل تجريبي وتطابقت البصمة. بقي تشغيل Aspire الكامل ومراجعة التدقيق وإعادة فحوص Windows وActions على النسخة النهائية. لا تعني النتائج المحلية موافقة على النشر.

@@ -1,0 +1,17 @@
+# Release review · مراجعة الإصدار
+
+Development candidate only. The coordinator owns release gates and publication. See [evidence](docs/TEST-EVIDENCE.md) for command scope and revisions.
+
+- [x] Pinned source, notices, Tajawal license, detached solution and initial schema checked in.
+- [x] Review of three official competitor sources. No competitor code imported.
+- [x] Local operator approval, scoped private reports, two metric tiles, filters, note, version history and authorized CSV implemented.
+- [x] Local PostgreSQL upgrade, second application and logical restoration rehearsal with synthetic records.
+- [x] Local web builds, lint without errors, dependency scans, bilingual handbook and Chromium coverage.
+- [ ] Obtain green hosted checks for the exact reviewed revision. Baseline Actions were blocked by billing. The existing triggers do not cover this draft target. No billing or workflow changes were made.
+- [ ] Validate fresh Windows and Linux launches end to end, including serviced Docker images. Confirm the intended certificate chain on the build host.
+- [ ] Investigate disposed TenantDbContext entries during the live run and one local fallback audit event from tenant provisioning. Verify no audit loss during shutdown or retries. Recheck before production data.
+- [ ] Review scope grants and retention with the operator. Sharing exposes the complete current source aggregates within the unit. Validate organizational classification before import.
+- [ ] Complete accessibility review with assistive technology, representative concurrent load, full backup recovery and upgrade on deployment-like tenant copies.
+- [ ] Coordinator review, release artifacts, checksums, rollback approval, deployment and smoke tests remain outstanding.
+
+هذه نسخة للتطوير والمراجعة. اجتياز الفحوص المحلية لا يكفي للإطلاق. تبقى بوابات التحقق المستضاف والتشغيل النظيف ومراجعة التدقيق والإتاحة والأداء والاستعادة الفعلية واعتماد المنسّق. لم يُنشأ إصدار ولم يتم النشر.

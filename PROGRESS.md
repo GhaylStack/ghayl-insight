@@ -1,0 +1,53 @@
+# Ghayl Insight · 2026-12-13
+
+[Draft 2](https://github.com/GhaylStack/ghayl-insight/pull/2) targets `build/initial-foundation` at `3631c51`. Only `codex/insight-release` was written. Read [the coordinator’s scope](https://github.com/GhaylStack/ghayl-insight/blob/codex/release-scope/FEATURE-MATRIX.md) separately. The matrix remains on its own branch.
+
+## Delivered for review
+
+- `99831ba` generated 2,995 files with the pinned GhaylStack template, retained attribution and added solution restore before EF metadata lookup. `57cb5bb` fixed MSG0007 by keeping minimal endpoints in module discovery and omitting empty Mediator registrations.
+- `c508e1e` and `ff51772` added the dashboard, snapshots, server filters and tests. `98e3b13` corrected the brand. The dashboard follows Arabic RTL and English LTR, honors tenant appearance and uses the local Tajawal bundle.
+- `6acd6ad` added the first Insight migration. `21eb234` normalized the EF-generated C# type without changing the migration ID or operations. `7667282` exposed two endpoint convention failures. `729a36d` moved HTTP context handling to a route group filter and restored plain feature handlers. The checker requires generated sources and project selection. Always check each test process exit code as well.
+- Operator approval is a single authorized import. Each source belongs to one active unit. The report owner controls sharing. The unit grant and role are rechecked on reads, edits and export. Raw rows are discarded. Daily posted aggregates, notes, metric, period, region, version and event history are retained.
+
+## Resume
+
+Start from the latest branch head. Read [test evidence](docs/TEST-EVIDENCE.md) and [open gates](RELEASE-CHECKLIST.md).
+
+```sh
+git fetch origin codex/insight-release
+git switch codex/insight-release
+git pull --ff-only origin codex/insight-release
+python3 scripts/validate-repository.py
+python3 .github/scripts/check-product.py
+dotnet restore src/GhaylInsight.slnx
+dotnet build src/GhaylInsight.slnx -c Release --no-restore -warnaserror
+```
+
+Reproduce the clean Docker build with `docker build --target valkey-alpine deploy/docker/maintenance` on a network with working TLS to the Alpine v3.24 indexes. Recheck `bash run-local.sh` and Windows `.\run-local.cmd`. Never skip package verification. Use the live acceptance steps in the handbook.
+
+## نقطة الاستئناف
+
+العمل في مسودة المراجعة رقم ٢. لم يتغيّر الفرع الأساسي أو ملف المصفوفة. ابدأ من آخر التزام بالأوامر أعلاه. اختبر بناء الصور على شبكة تثق بسلسلة شهادات Alpine ثم أعد تجربة التشغيل النظيف في النظامين. راجع أخطاء سياق المستأجر وسجل التدقيق قبل قرار الإطلاق. لا تدمج أو تنشر قبل إغلاق البوابات لدى المنسّق.
+
+## Windows laptop handoff · متابعة على اللابتوب
+
+Open the repository in a local Codex session. Use a fresh directory for the clone if no local checkout exists. Preserve any existing edits. The cloud host cannot access the laptop.
+
+```powershell
+git clone --branch codex/insight-release --single-branch https://github.com/GhaylStack/ghayl-insight.git
+Set-Location ghayl-insight
+$env:PYTHONUTF8 = "1"
+dotnet --version
+node --version
+docker info --format '{{.ServerVersion}}'
+python scripts/validate-repository.py
+python .github/scripts/check-product.py
+dotnet restore src/GhaylInsight.slnx
+dotnet build src/GhaylInsight.slnx -c Release --no-restore -warnaserror
+dotnet test src/Tests/Architecture.Tests -c Release --no-build
+dotnet test src/Tests/Insight.Tests -c Release --no-build
+dotnet test src/Tests/Integration.Tests -c Release --no-build --filter "FullyQualifiedName~ProductBoundaryTests"
+.\run-local.cmd -CheckOnly
+```
+
+ابقَ على فرع التنفيذ نفسه. تحقّق من إصدار SDK ‏11.0.101 وNode ‏26.14.0 ومن تشغيل حاويات Linux. أوقف التسلسل عند الخطأ. بعد نجاح الفحوص شغّل `.\run-local.cmd` في بيئة تطوير معزولة. سجّل نتائج Windows في أدلة الاختبار دون تعديل ملف المصفوفة.
