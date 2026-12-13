@@ -26,14 +26,15 @@ public sealed class AuditLifecycleTests(GhaylWebApplicationFactory factory)
         services.GetRequiredService<IMultiTenantContextSetter>().MultiTenantContext = new MultiTenantContext<AppTenantInfo>(tenant);
         var db = services.GetRequiredService<AuditDbContext>();
         using var deadline = new CancellationTokenSource(TimeSpan.FromSeconds(20));
-        var candidates = db.AuditRecords.AsNoTracking().Where(a => a.Source == "TenantDbContext");
+        var candidates = db.AuditRecords.AsNoTracking().Where(a => a.Source == "TenantDbContext"
+            && a.EventType == (int)AuditEventType.EntityChange);
         while (!await candidates.AnyAsync(deadline.Token)) await Task.Delay(75, deadline.Token);
         var entries = await candidates.Select(a => a.PayloadJson).ToListAsync(deadline.Token);
         var inserts = entries.Count(json =>
         {
             using var payload = JsonDocument.Parse(json);
             var root = payload.RootElement;
-            return root.GetProperty("table").GetString() == "Tenants" &&
+            return root.TryGetProperty("table", out var table) && table.GetString() == "Tenants" &&
                 root.GetProperty("operation").GetString() == "Insert" &&
                 root.GetProperty("key").GetString() == "Id:root";
         });
@@ -162,7 +163,7 @@ public sealed class AuditLifecycleTests(GhaylWebApplicationFactory factory)
 
     private static AuditEnvelope Envelope(AuditEventType type, string? tenant = null) =>
         new(Guid.NewGuid(), DateTime.UtcNow, DateTime.UtcNow, type, AuditSeverity.Information, tenant,
-            null, null, null, null, null, null, "TenantDbContext", AuditTag.None, new { marker = "synthetic" });
+            null, null, null, null, null, null, "SyntheticTenantLifecycle", AuditTag.None, new { marker = "synthetic" });
 
     private async Task AssertStoredAsync(AuditEnvelope[] expected, Guid? excluded = null)
     {
