@@ -1,0 +1,46 @@
+using GhaylInsight.Modules.Insight.Contracts.v1;
+using GhaylInsight.Modules.Insight.Features.v1;
+using Xunit;
+
+namespace Insight.Tests;
+
+public sealed class RulesTests
+{
+    private static readonly Guid Actor = Guid.NewGuid();
+    private static readonly DateTimeOffset Now = new(2026, 6, 9, 20, 0, 0, TimeSpan.Zero);
+    private static readonly DateOnly Today = new(2026, 6, 10);
+
+    [Fact]
+    public void ScopeAndDate()
+    {
+        Assert.True(Records.Allowed("acme", "acme", Actor));
+        Assert.False(Records.Allowed("acme", "globex", Actor));
+        Assert.False(Records.Allowed("root", "root", Actor));
+        Assert.False(Records.Allowed(null, null, Actor));
+        Assert.False(Records.Allowed("acme", "acme", Guid.Empty));
+        Assert.Equal(Today, Rules.Today(Now));
+        Assert.Equal(Today.AddDays(-1), Rules.Today(Now.AddMinutes(-1)));
+        Assert.Equal("LT-007", Rules.Normalize(" lt-007 "));
+        Assert.Null(Rules.Normalize("a/b"));
+    }
+
+    [Fact]
+    public void SumsBaisaWithoutFloatingPointAndExcludesDraftsAndUpperBoundary()
+    {
+        var change = new Change("JUNE", 0, "save",
+            "2026-06-01,Muscat,posted,OMR,1000\n2026-06-03,Muscat,posted,OMR,250\n" +
+            "2026-06-02,Dhofar,posted,OMR,500\n2026-06-04,Muscat,draft,OMR,9000\n2026-07-01,Muscat,posted,OMR,400",
+            new DateOnly(2026, 6, 1), new DateOnly(2026, 7, 1), "posted-omr-v1", "region");
+        var result = Rules.Apply(null, change, Actor, Now)!;
+        Assert.Equal(1750L, result.TotalBaisa);
+        Assert.Equal(1250L, result.Groups[0].Baisa);
+        Assert.Equal(2, result.Groups[0].Count);
+        Assert.Null(Rules.Apply(result, change, Actor, Now));
+        Assert.Null(Rules.Apply(null, change with { Metric = "custom" }, Actor, Now));
+        Assert.Null(Rules.Apply(null, change with { Until = change.From }, Actor, Now));
+        Assert.Null(Rules.Apply(null, change with { Text = "2026-06-01,Muscat,posted,USD,100" }, Actor, Now));
+        var zero = change with { Text = "2026-06-01,Muscat,posted,OMR,0" };
+        Assert.Single(Rules.Apply(null, zero, Actor, Now)!.Groups);
+        Assert.Empty(Rules.Apply(null, zero with { From = Today }, Actor, Now)!.Groups);
+    }
+}

@@ -1,0 +1,29 @@
+{
+  "slug": "ghayl-insight",
+  "name": "Ghayl Insight",
+  "project": "GhaylInsight",
+  "arabic_name": "غيل إنسايت",
+  "description": {
+    "en": "Governed business analytics",
+    "ar": "تحليلات الأعمال"
+  },
+  "route": "/insight",
+  "api_prefix": "/api/v1/insight/records",
+  "unit_project": "Insight.Tests",
+  "e2e_test": "tests/insight/records.spec.ts",
+  "integration_filter": "FullyQualifiedName~ProductBoundaryTests",
+  "stage": "private-development",
+  "execution": {
+    "model": "gpt-6.3-astra",
+    "reasoning_effort": "medium",
+    "requested_by_owner": true
+  },
+  "foundation": {
+    "repository": "GhaylStack/ghaylstack",
+    "commit": "8de49efb83121816f5842628946ce6a6096fc94b",
+    "template_version": "1.1.0",
+    "sdk": "11.0.101",
+    "node": "26.14.0"
+  }
+}
+

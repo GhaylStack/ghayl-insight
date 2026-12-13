@@ -1,0 +1,50 @@
+using Asp.Versioning;
+using GhaylInsight.Framework.Persistence;
+using GhaylInsight.Framework.Shared.Constants;
+using GhaylInsight.Framework.Shared.Identity.Authorization;
+using GhaylInsight.Framework.Web.Modules;
+using GhaylInsight.Modules.Insight.Contracts.Authorization;
+using GhaylInsight.Modules.Insight.Data;
+using GhaylInsight.Modules.Insight.Features.v1;
+using Microsoft.AspNetCore.Builder;
+using Microsoft.AspNetCore.Http;
+using Microsoft.AspNetCore.Routing;
+using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Hosting;
+using System.Runtime.CompilerServices;
+
+[assembly: InternalsVisibleTo("Insight.Tests")]
+[assembly: GhaylModule(typeof(GhaylInsight.Modules.Insight.InsightModule), 1800)]
+
+namespace GhaylInsight.Modules.Insight;
+
+public sealed class InsightModule : IModule
+{
+    public void ConfigureServices(IHostApplicationBuilder builder)
+    {
+        ArgumentNullException.ThrowIfNull(builder);
+        PermissionConstants.Register(InsightPermissions.All);
+        builder.Services.AddHeroDbContext<InsightDbContext>();
+        builder.Services.AddScoped<IDbInitializer, InsightDbInitializer>();
+    }
+
+    public void ConfigureMiddleware(IApplicationBuilder app)
+    {
+        // No module-specific middleware.
+    }
+
+    public void MapEndpoints(IEndpointRouteBuilder endpoints)
+    {
+        ArgumentNullException.ThrowIfNull(endpoints);
+        var versions = endpoints.NewApiVersionSet().HasApiVersion(new ApiVersion(1)).ReportApiVersions().Build();
+        var group = endpoints.MapGroup("api/v{version:apiVersion}/insight")
+            .WithTags("Insight")
+            .WithApiVersionSet(versions)
+            .RequireAuthorization();
+
+        group.MapGet("/records", Records.ListAsync).WithName("ListInsightRecords")
+            .RequirePermission(InsightPermissions.View);
+        group.MapPost("/records", Records.SaveAsync).WithName("SaveInsightRecord")
+            .RequirePermission(InsightPermissions.Manage);
+    }
+}
