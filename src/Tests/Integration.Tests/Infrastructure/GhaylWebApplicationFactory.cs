@@ -13,6 +13,7 @@ using System.Text;
 using GhaylInsight.Modules.Multitenancy.Data;
 using GhaylInsight.Framework.Web.Modules;
 using GhaylInsight.Modules.Auditing;
+using GhaylInsight.Modules.Auditing.Persistence;
 using Hangfire;
 using Hangfire.InMemory;
 using Microsoft.AspNetCore.Authentication.JwtBearer;
@@ -344,6 +345,11 @@ public sealed class GhaylWebApplicationFactory : WebApplicationFactory<Program>,
 
                 var validUpto = DateTime.UtcNow.AddYears(1);
                 rootTenant.SetValidity(validUpto);
+                // Unlike DbMigrator, this fixture starts the API worker before seeding.
+                // Prepare its destination before the first catalog change is published.
+                scope.ServiceProvider.GetRequiredService<IMultiTenantContextSetter>().MultiTenantContext =
+                    new MultiTenantContext<AppTenantInfo>(rootTenant);
+                await scope.ServiceProvider.GetRequiredService<AuditDbContext>().Database.MigrateAsync();
                 await tenantDbContext.TenantInfo.AddAsync(rootTenant);
                 await tenantDbContext.SaveChangesAsync();
             }

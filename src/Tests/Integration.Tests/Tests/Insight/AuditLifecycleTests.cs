@@ -18,6 +18,29 @@ namespace Integration.Tests.Tests.Insight;
 public sealed class AuditLifecycleTests(GhaylWebApplicationFactory factory)
 {
     [Fact]
+    public async Task RootCatalogInsertPersistsOnceDespiteConcurrentStartup()
+    {
+        await using var scope = factory.Services.CreateAsyncScope();
+        var services = scope.ServiceProvider;
+        var tenant = await services.GetRequiredService<IMultiTenantStore<AppTenantInfo>>().GetAsync(TestConstants.RootTenantId);
+        services.GetRequiredService<IMultiTenantContextSetter>().MultiTenantContext = new MultiTenantContext<AppTenantInfo>(tenant);
+        var db = services.GetRequiredService<AuditDbContext>();
+        using var deadline = new CancellationTokenSource(TimeSpan.FromSeconds(20));
+        var candidates = db.AuditRecords.AsNoTracking().Where(a => a.Source == "TenantDbContext");
+        while (!await candidates.AnyAsync(deadline.Token)) await Task.Delay(75, deadline.Token);
+        var entries = await candidates.Select(a => a.PayloadJson).ToListAsync(deadline.Token);
+        var inserts = entries.Count(json =>
+        {
+            using var payload = JsonDocument.Parse(json);
+            var root = payload.RootElement;
+            return root.GetProperty("table").GetString() == "Tenants" &&
+                root.GetProperty("operation").GetString() == "Insert" &&
+                root.GetProperty("key").GetString() == "Id:root";
+        });
+        inserts.ShouldBe(1);
+    }
+
+    [Fact]
     public async Task SharedThemeFillCompletesAfterRequestScopeDisposal()
     {
         var delayed = new DeferredCache();
