@@ -240,10 +240,15 @@ async function verifyReader(browser, language, owner, unit, reader) {
   let downloads = 0;
   page.on("download", () => downloads++);
   const denied = page.waitForResponse(r => r.url().includes("/csv?") && r.status() === 404);
+  const isList = r => r.url().includes("/insight/records?") && r.status() === 200;
+  // The denial triggers a list reauthorization. Read it before navigating so
+  // a late response from the old page cannot satisfy the reload assertion.
+  const reauthorized = page.waitForResponse(isList);
   await article.getByText(/CSV/).click();
   await denied;
   await article.waitFor({ state: "detached", timeout: 5000 });
-  const refreshed = page.waitForResponse(r => r.url().includes("/insight/records?") && r.status() === 200);
+  assert.equal((await (await reauthorized).json()).items.length, 0);
+  const refreshed = page.waitForResponse(isList);
   await page.reload();
   assert.equal((await (await refreshed).json()).items.length, 0);
   await page.locator("section h1").waitFor();
