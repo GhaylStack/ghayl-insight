@@ -14,7 +14,7 @@ using Npgsql;
 
 namespace GhaylInsight.Modules.Insight.Features.v1;
 
-internal static class Records
+internal static class RecordsEndpoint
 {
     internal static bool Allowed(string? tenant, string? claim, Guid actor) =>
         actor != Guid.Empty && !string.IsNullOrWhiteSpace(tenant) &&

@@ -44,13 +44,13 @@ public sealed class InsightModule : IModule
             .WithApiVersionSet(versions)
             .RequireAuthorization();
 
-        group.MapGet("/records", Records.ListAsync).WithName("ListInsightRecords")
+        group.MapGet("/records", RecordsEndpoint.ListAsync).WithName("ListInsightRecords")
             .RequirePermission(InsightPermissions.View);
-        group.MapGet("/records/{id:guid}", Records.SnapshotAsync).WithName("ReadInsightSnapshot")
+        group.MapGet("/records/{id:guid}", RecordsEndpoint.SnapshotAsync).WithName("ReadInsightSnapshot")
             .RequirePermission(InsightPermissions.View);
-        group.MapGet("/records/{id:guid}/csv", Records.ExportAsync).WithName("ExportInsightRecord")
+        group.MapGet("/records/{id:guid}/csv", RecordsEndpoint.ExportAsync).WithName("ExportInsightRecord")
             .RequirePermission(InsightPermissions.View);
-        group.MapPost("/records", Records.SaveAsync).WithName("SaveInsightRecord")
+        group.MapPost("/records", RecordsEndpoint.SaveAsync).WithName("SaveInsightRecord")
             .RequirePermission(InsightPermissions.View)
             .RequirePermission(InsightPermissions.Manage);
     }
