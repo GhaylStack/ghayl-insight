@@ -6,7 +6,7 @@ using Microsoft.EntityFrameworkCore.Migrations;
 namespace GhaylInsight.Migrations.PostgreSQL.Insight;
 
 /// <inheritdoc />
-public partial class _20261213113736_InitialInsight : Migration
+public partial class InitialInsight : Migration
 {
     /// <inheritdoc />
     protected override void Up(MigrationBuilder migrationBuilder)

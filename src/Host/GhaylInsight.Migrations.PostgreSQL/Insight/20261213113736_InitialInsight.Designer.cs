@@ -13,7 +13,7 @@ namespace GhaylInsight.Migrations.PostgreSQL.Insight;
 
 [DbContext(typeof(InsightDbContext))]
 [Migration("20261213113736_InitialInsight")]
-partial class _20261213113736_InitialInsight
+partial class InitialInsight
 {
     /// <inheritdoc />
     protected override void BuildTargetModel(ModelBuilder modelBuilder)
