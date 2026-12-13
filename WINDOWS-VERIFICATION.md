@@ -17,6 +17,30 @@ dotnet test src/Tests/Insight.Tests/Insight.Tests.csproj -c Release --logger 'tr
 dotnet test src/Tests/Integration.Tests/Integration.Tests.csproj -c Release --filter 'FullyQualifiedName~ProductBoundaryTests' --blame-hang-timeout 8min --blame-hang-dump-type none --logger 'trx;LogFileName=http.trx'
 ```
 
+## [21eb2349759f](https://github.com/GhaylStack/ghayl-insight/commit/21eb2349759f76a35ed8ee4151915fd0c1b13046)
+
+Bilingual documentation, product metadata, XML and source provenance validated.
+Verified GhaylInsight source, migration and test selection.
+
+**unit** · 10/10 passed. Exit code 0.
+
+- Passed · `Insight.Tests.RulesTests.RefilterAndExportExactPostedAmounts`
+- Passed · `Insight.Tests.RulesTests.BatchAndGroupLimitsAreInclusive`
+- Passed · `Insight.Tests.RulesTests.RejectWholeBatch(invalid: "2026-06-01,A,posted,OMR,1000000001")`
+- Passed · `Insight.Tests.RulesTests.RejectWholeBatch(invalid: "2026-06-01,A,posted,USD,1")`
+- Passed · `Insight.Tests.RulesTests.ScopeAndDate`
+- Passed · `Insight.Tests.RulesTests.RejectWholeBatch(invalid: "2026-02-30,A,posted,OMR,1")`
+- Passed · `Insight.Tests.RulesTests.RejectWholeBatch(invalid: "2026-06-01,A,draft,OMR,1.5")`
+- Passed · `Insight.Tests.RulesTests.RejectWholeBatch(invalid: "2026-06-01,A,posted,OMR,-1")`
+- Passed · `Insight.Tests.RulesTests.SumsBaisaWithoutFloatingPointAndExcludesDraftsAndUpperBoundary`
+- Passed · `Insight.Tests.RulesTests.RejectWholeBatch(invalid: "2026-06-01,A,pending,OMR,1")`
+
+**http** · 3/3 passed. Exit code 0.
+
+- Passed · `Integration.Tests.Tests.Insight.ProductBoundaryTests.TenantAndRoleBoundariesPersistAcrossRequests`
+- Passed · `Integration.Tests.Tests.Insight.ProductBoundaryTests.AnonymousCannotReadOrWrite`
+- Passed · `Integration.Tests.Tests.Insight.ProductBoundaryTests.SharingRequiresLiveUnitGrantAndNeverGrantsHistory`
+
 ## [6acd6adf7161](https://github.com/GhaylStack/ghayl-insight/commit/6acd6adf716139b2f33df8bb5568574e3c494f4a)
 
 Bilingual documentation, product metadata, XML and source provenance validated.
