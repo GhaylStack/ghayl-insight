@@ -18,3 +18,9 @@ Development candidate only. The coordinator owns release gates and publication. 
 هذه نسخة للتطوير والمراجعة. اجتياز الفحوص المحلية لا يكفي للإطلاق. تبقى بوابات التحقق المستضاف والتشغيل النظيف ومراجعة التدقيق والإتاحة والأداء والاستعادة الفعلية واعتماد المنسّق. لم يُنشأ إصدار ولم يتم النشر.
 
 - [ ] Recheck I04, I07, I08 and I09 with Insight.Tests, ProductBoundaryTests and tests/insight/records.spec.ts on this candidate. Confirm owner-only history, reader warnings across sharing, and identical trimmed region totals on screen and in CSV.
+
+
+## Windows review · 4201713
+
+- [x] Release build, both clients, scoped tests, authenticated bilingual smoke and isolated database inventory restore. [Evidence](docs/TEST-EVIDENCE.md)
+- [ ] Confirm clean-host startup, full P0/P1 journeys, production recovery, off-host recovery, accessibility, performance and CI at the final candidate.
