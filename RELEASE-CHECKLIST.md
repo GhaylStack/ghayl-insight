@@ -26,3 +26,6 @@ Development candidate only. The coordinator owns release gates and publication. 
 - [x] Release build, both clients, scoped tests, authenticated bilingual smoke and isolated database inventory restore. [Evidence](docs/TEST-EVIDENCE.md)
 - [x] Complete [I01–I09](docs/ACCEPTANCE.md) on the documented synthetic fixtures.
 - [ ] Confirm clean-host startup, deployment recovery, off-host recovery, accessibility, performance and CI at the final candidate.
+
+- [x] Populated rollback impact and same-host database and object-store restore with tenant denials at d0d3b48. [Evidence](docs/TEST-EVIDENCE.md)
+- [ ] Verify independent-host recovery and the exact reviewed commit in CI.

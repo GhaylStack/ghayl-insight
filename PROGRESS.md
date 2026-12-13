@@ -78,3 +78,7 @@ Release build, 11/11 unit, 64/64 architecture, 3/3 product HTTP and 106/106 addi
 Read [acceptance](docs/ACCEPTANCE.md), [test evidence](docs/TEST-EVIDENCE.md), [audit recovery](docs/AUDIT-RECOVERY.md) and [remaining gates](RELEASE-CHECKLIST.md). The original Linux fallback cannot be matched to SQL without its source environment. Preserve any existing local fallback files separately. No merge or publication was performed.
 
 عُزلت ذاكرة الصلاحيات بحسب المستأجر، وأضيف اختبار لإغلاق الخدمة واستعادة أحداث التدقيق بعد إعادة التشغيل. بقيت السجلات القديمة في بيئتها، ولا يجوز نقلها إلى قاعدة اختبار أخرى. راجع أدلة القبول وبوابات الإصدار قبل النشر.
+
+## Paired recovery at d0d3b48
+
+73 tables and 1 private objects matched on the same host. See [rollback impact](docs/TEST-EVIDENCE.md). Next verify independent-host recovery and hosted checks at the final commit.
