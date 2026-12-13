@@ -102,7 +102,7 @@ function Workspace({ scope, edit }: { scope: string; edit: boolean }) {
           <Dates defaults={current?.data} />
           <label>{t("product.sourceAt")}<Input type="datetime-local" name="sourceAt" /></label>
           <label>{t("product.metric")}<select className={select} name="metric" defaultValue={current?.data.metric}>
-            <option value="posted-omr-v1">{t("product.revenue")} · OMR</option>
+            <option value="posted-omr-v1">{t("product.revenue")}</option>
             <option value="posted-count-v1">{t("product.count")}</option>
           </select></label>
           <label>{t("product.note")}<Input name="note" maxLength={160} defaultValue={current?.data.note ?? ""} /></label>
