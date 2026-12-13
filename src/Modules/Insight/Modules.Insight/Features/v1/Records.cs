@@ -4,7 +4,6 @@ using GhaylInsight.Modules.Organizations.Contracts;
 using System.Text.Json;
 using Finbuckle.MultiTenant.Abstractions;
 using GhaylInsight.Framework.Core.Context;
-using GhaylInsight.Framework.Shared.Constants;
 using GhaylInsight.Framework.Shared.Multitenancy;
 using GhaylInsight.Modules.Insight.Contracts.v1;
 using GhaylInsight.Modules.Insight.Data;
@@ -14,7 +13,7 @@ using Npgsql;
 
 namespace GhaylInsight.Modules.Insight.Features.v1;
 
-internal static class RecordsEndpoint
+internal static class Records
 {
     internal static bool Allowed(string? tenant, string? claim, Guid actor) =>
         actor != Guid.Empty && !string.IsNullOrWhiteSpace(tenant) &&
@@ -40,12 +39,11 @@ internal static class RecordsEndpoint
 
     internal static async Task<IResult> ListAsync(InsightDbContext db, ICurrentUser user,
         IMultiTenantContextAccessor<AppTenantInfo> accessor, IOrganizationParticipants organizations,
-        HttpContext http, Guid? reportId, CancellationToken ct, int page = 1)
+        Guid? reportId, CancellationToken ct, int page = 1)
     {
-        http.Response.Headers.CacheControl = "no-store";
         var tenant = accessor.MultiTenantContext.TenantInfo?.Id;
         var actor = user.GetUserId();
-        if (!Allowed(tenant, user.GetTenant(), actor) || http.User.HasClaim(c => c.Type == ClaimConstants.ActorSubject))
+        if (!Allowed(tenant, user.GetTenant(), actor))
             return Results.Forbid();
         if (page is < 1 or > 100000) return Results.BadRequest();
         var units = await organizations.ListActiveUnitsAsync(InsightPermissions.View, ct).ConfigureAwait(false);
@@ -73,12 +71,11 @@ internal static class RecordsEndpoint
 
     internal static async Task<IResult> SnapshotAsync(Guid id, int revision, DateOnly? from, DateOnly? until,
         string? region, InsightDbContext db, ICurrentUser user, IMultiTenantContextAccessor<AppTenantInfo> accessor,
-        IOrganizationParticipants organizations, HttpContext http, CancellationToken ct)
+        IOrganizationParticipants organizations, CancellationToken ct)
     {
-        http.Response.Headers.CacheControl = "no-store";
         var tenant = accessor.MultiTenantContext.TenantInfo?.Id;
         var actor = user.GetUserId();
-        if (!Allowed(tenant, user.GetTenant(), actor) || http.User.HasClaim(c => c.Type == ClaimConstants.ActorSubject))
+        if (!Allowed(tenant, user.GetTenant(), actor))
             return Results.Forbid();
         var units = await organizations.ListActiveUnitsAsync(InsightPermissions.View, ct).ConfigureAwait(false);
         var row = await Visible(db, tenant!, actor, units.Select(u => u.Id).ToArray())
@@ -99,12 +96,11 @@ internal static class RecordsEndpoint
 
     internal static async Task<IResult> ExportAsync(Guid id, int revision, string? region, DateOnly? from, DateOnly? until,
         InsightDbContext db, ICurrentUser user, IMultiTenantContextAccessor<AppTenantInfo> accessor,
-        IOrganizationParticipants organizations, HttpContext http, CancellationToken ct)
+        IOrganizationParticipants organizations, CancellationToken ct)
     {
-        http.Response.Headers.CacheControl = "no-store";
         var tenant = accessor.MultiTenantContext.TenantInfo?.Id;
         var actor = user.GetUserId();
-        if (!Allowed(tenant, user.GetTenant(), actor) || http.User.HasClaim(c => c.Type == ClaimConstants.ActorSubject))
+        if (!Allowed(tenant, user.GetTenant(), actor))
             return Results.Forbid();
         var units = await organizations.ListActiveUnitsAsync(InsightPermissions.View, ct).ConfigureAwait(false);
         var row = await Visible(db, tenant!, actor, units.Select(u => u.Id).ToArray())
@@ -120,11 +116,11 @@ internal static class RecordsEndpoint
     }
 
     internal static async Task<IResult> SaveAsync(Change request, IOrganizationParticipants organizations, InsightDbContext db, ICurrentUser user,
-        IMultiTenantContextAccessor<AppTenantInfo> accessor, HttpContext http, CancellationToken ct)
+        IMultiTenantContextAccessor<AppTenantInfo> accessor, CancellationToken ct)
     {
         var tenant = accessor.MultiTenantContext.TenantInfo?.Id;
         var actor = user.GetUserId();
-        if (!Allowed(tenant, user.GetTenant(), actor) || http.User.HasClaim(c => c.Type == ClaimConstants.ActorSubject))
+        if (!Allowed(tenant, user.GetTenant(), actor))
             return Results.Forbid();
         var code = Rules.Normalize(request.Code);
         if (code is null || request.Version < 0) return Results.BadRequest();

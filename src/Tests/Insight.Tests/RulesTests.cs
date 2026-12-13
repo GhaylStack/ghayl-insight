@@ -13,11 +13,11 @@ public sealed class RulesTests
     [Fact]
     public void ScopeAndDate()
     {
-        Assert.True(RecordsEndpoint.Allowed("acme", "acme", Actor));
-        Assert.False(RecordsEndpoint.Allowed("acme", "globex", Actor));
-        Assert.False(RecordsEndpoint.Allowed("root", "root", Actor));
-        Assert.False(RecordsEndpoint.Allowed(null, null, Actor));
-        Assert.False(RecordsEndpoint.Allowed("acme", "acme", Guid.Empty));
+        Assert.True(Records.Allowed("acme", "acme", Actor));
+        Assert.False(Records.Allowed("acme", "globex", Actor));
+        Assert.False(Records.Allowed("root", "root", Actor));
+        Assert.False(Records.Allowed(null, null, Actor));
+        Assert.False(Records.Allowed("acme", "acme", Guid.Empty));
         Assert.Equal(Today, Rules.Today(Now));
         Assert.Equal(Today.AddDays(-1), Rules.Today(Now.AddMinutes(-1)));
         Assert.Equal("LT-007", Rules.Normalize(" lt-007 "));

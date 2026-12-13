@@ -43,14 +43,21 @@ public sealed class InsightModule : IModule
             .WithTags("Insight")
             .WithApiVersionSet(versions)
             .RequireAuthorization();
+        group.AddEndpointFilter(async (context, next) =>
+        {
+            var http = context.HttpContext;
+            http.Response.Headers.CacheControl = "no-store";
+            if (http.User.HasClaim(c => c.Type == ClaimConstants.ActorSubject)) return Results.Forbid();
+            return await next(context).ConfigureAwait(false);
+        });
 
-        group.MapGet("/records", RecordsEndpoint.ListAsync).WithName("ListInsightRecords")
+        group.MapGet("/records", Records.ListAsync).WithName("ListInsightRecords")
             .RequirePermission(InsightPermissions.View);
-        group.MapGet("/records/{id:guid}", RecordsEndpoint.SnapshotAsync).WithName("ReadInsightSnapshot")
+        group.MapGet("/records/{id:guid}", Records.SnapshotAsync).WithName("ReadInsightSnapshot")
             .RequirePermission(InsightPermissions.View);
-        group.MapGet("/records/{id:guid}/csv", RecordsEndpoint.ExportAsync).WithName("ExportInsightRecord")
+        group.MapGet("/records/{id:guid}/csv", Records.ExportAsync).WithName("ExportInsightRecord")
             .RequirePermission(InsightPermissions.View);
-        group.MapPost("/records", RecordsEndpoint.SaveAsync).WithName("SaveInsightRecord")
+        group.MapPost("/records", Records.SaveAsync).WithName("SaveInsightRecord")
             .RequirePermission(InsightPermissions.View)
             .RequirePermission(InsightPermissions.Manage);
     }
