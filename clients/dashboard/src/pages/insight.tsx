@@ -1,4 +1,4 @@
-import { useState, type FormEvent } from "react";
+import { useEffect, useState, type FormEvent } from "react";
 import { useTranslation } from "react-i18next";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useAuth } from "@/auth/use-auth";
@@ -42,7 +42,7 @@ function Workspace({ scope, edit }: { scope: string; edit: boolean }) {
   const client = useQueryClient();
   const id = new URLSearchParams(location.search).get("report");
   const list = useQuery({
-    queryKey: ["insight", scope, id, page], queryFn: () => getRecords(page, id),
+    queryKey: ["insight", scope, "list", id, page], queryFn: () => getRecords(page, id),
     retry: false, gcTime: 0, refetchOnMount: "always", refetchInterval: 60000,
   });
   const items = list.isError ? [] : list.data?.items ?? [];
@@ -174,8 +174,14 @@ function Tiles({ report, scope }: { report: Report; scope: string }) {
   });
   const count = data?.groups.reduce((n, g) => n + g.count, 0) ?? 0;
   const byCount = data?.metric === "posted-count-v1";
+  const client = useQueryClient();
   const failed = file.error ?? view.error;
-  const denied = failed instanceof ApiRequestError && [401, 403, 404].includes(failed.status);
+  const denied = [file.error, view.error].some(error =>
+    error instanceof ApiRequestError && [401, 403, 404].includes(error.status));
+  useEffect(() => {
+    // Clear cached report names and unit labels before fetching the authorized list again.
+    if (denied) void client.resetQueries({ queryKey: ["insight", scope, "list"] });
+  }, [client, denied, scope]);
   if (denied) return <p role="alert">{t("product.denied")}</p>;
   return <>
     {report.refreshFailed && <p role="alert">{t("product.invalidRun")}</p>}

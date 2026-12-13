@@ -59,6 +59,9 @@ for (const width of [375, 768, 1280]) {
         await article.locator('button[type="reset"]').click();
         await expect(article.getByRole("row")).toHaveCount(3);
         await mockJsonResponse(page, route, { items: [], units: [], more: false });
+        await page.route("**/records/one/csv?**", route => route.fulfill({ status: 404, json: {} }));
+        await article.getByText(/CSV/).click();
+        await expect(article).toHaveCount(0);
         await page.reload();
         await expect(page.locator("section h1")).toBeVisible();
         await expect(article).toHaveCount(0);
