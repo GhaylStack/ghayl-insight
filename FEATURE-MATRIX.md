@@ -51,3 +51,5 @@ GitHub blocked runner allocation due to account payment or spending limits. No t
 - [Product CI](https://github.com/GhaylStack/ghayl-insight/actions/runs/49101465181) · attempt 1 · failure
 
 تعذّر بدء المهام بسبب الفوترة. لم تُنفَّذ اختبارات التطبيق في هذه التشغيلات. راجع [معايير القبول](FEATURE-MATRIX.md) قبل اعتماد الإصدار.
+
+[Independent Windows checks by commit](WINDOWS-VERIFICATION.md) · [Implementation review](https://github.com/GhaylStack/ghayl-insight/pull/2)
