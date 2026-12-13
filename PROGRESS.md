@@ -82,3 +82,7 @@ Read [acceptance](docs/ACCEPTANCE.md), [test evidence](docs/TEST-EVIDENCE.md), [
 ## Paired recovery at d0d3b48
 
 73 tables and 1 private objects matched on the same host. See [rollback impact](docs/TEST-EVIDENCE.md). Next verify independent-host recovery and hosted checks at the final commit.
+
+## Primary button accessibility · 271fc93
+
+Rebuilt both clients after the contrast correction. The focused 40-state Chromium check passed. [Evidence](docs/TEST-EVIDENCE.md)
