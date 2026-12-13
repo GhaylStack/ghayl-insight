@@ -118,6 +118,8 @@ public sealed class ProductBoundaryTests(GhaylWebApplicationFactory factory)
         var id = document.RootElement.GetProperty("id").GetGuid();
         var link = $"{Route}?reportId={id}";
         (await reader.GetStringAsync(link)).ShouldNotContain("Muscat");
+        (await admin.PostAsJsonAsync(Route, new { code = "P1", version = 1, unitId = unit, action = "refresh", text = "bad" }))
+            .StatusCode.ShouldBe(HttpStatusCode.UnprocessableEntity);
         (await admin.PostAsJsonAsync(Route, new { code = "P1", version = 1, unitId = unit, action = "share", shared = true }))
             .EnsureSuccessStatusCode();
         (await admin.PostAsJsonAsync(Route, new
@@ -126,10 +128,17 @@ public sealed class ProductBoundaryTests(GhaylWebApplicationFactory factory)
             dimension = "region", from = "2026-06-01", until = "2026-07-01", text = "2026-06-02,Excluded,posted,OMR,7000"
         })).EnsureSuccessStatusCode();
         (await reader.GetStringAsync(Route)).ShouldNotContain("Excluded");
-        (await reader.GetStringAsync(link)).ShouldContain("Muscat");
+        using var shared = JsonDocument.Parse(await reader.GetStringAsync(link));
+        var item = shared.RootElement.GetProperty("items")[0];
+        item.GetProperty("data").GetProperty("totalBaisa").GetInt64().ShouldBe(1250L);
+        item.GetProperty("history").GetArrayLength().ShouldBe(0);
+        item.GetProperty("refreshFailed").GetBoolean().ShouldBeTrue();
+        using var owned = JsonDocument.Parse(await admin.GetStringAsync(link));
+        owned.RootElement.GetProperty("items")[0].GetProperty("history").GetArrayLength().ShouldBe(2);
         (await reader.GetAsync($"{Route}/{id}?revision=1")).StatusCode.ShouldBe(HttpStatusCode.NotFound);
         var download = $"{Route}/{id}/csv?revision=2";
         (await reader.GetStringAsync(download)).ShouldContain("Muscat");
+        (await reader.GetStringAsync(download + "&region=%20Muscat%20")).ShouldContain("1250,1.250");
         (await admin.PostAsync($"/api/v1/organizations/units/{unit}/grants/{grant}/revoke", null)).EnsureSuccessStatusCode();
         (await reader.GetStringAsync(link)).ShouldNotContain("Muscat");
         (await reader.GetAsync(download)).StatusCode.ShouldBe(HttpStatusCode.NotFound);

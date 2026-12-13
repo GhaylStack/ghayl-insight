@@ -178,7 +178,7 @@ function Tiles({ report, scope }: { report: Report; scope: string }) {
   const denied = failed instanceof ApiRequestError && [401, 403, 404].includes(failed.status);
   if (denied) return <p role="alert">{t("product.denied")}</p>;
   return <>
-    {report.history[0]?.action === "invalid" && <p role="alert">{t("product.invalidRun")}</p>}
+    {report.refreshFailed && <p role="alert">{t("product.invalidRun")}</p>}
     {report.owned && <label>{t("product.history")}
       <select className={select} value={revision} onChange={e => { setFilters(undefined); setRevision(Number(e.target.value)); }}>
         <option value={report.version}>{t("product.latest")} · {report.version}</option>

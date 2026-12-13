@@ -60,6 +60,7 @@ internal static class Rules
 
     internal static Document Filter(Document report, DateOnly start, DateOnly end, string? region)
     {
+        region = region?.Trim();
         var groups = report.Days.Where(d => d.Day >= start && d.Day < end &&
                 (string.IsNullOrEmpty(region) || d.Name == region))
             .GroupBy(d => d.Name, StringComparer.Ordinal)
@@ -70,12 +71,11 @@ internal static class Rules
             From = start, Until = end, Region = region };
     }
 
-    internal static string Csv(Document report, string? region)
+    internal static string Csv(Document report)
     {
         var output = new StringBuilder("\uFEFFRegion,PostedRows,Baisa,OMR,From,UntilExclusive,Metric,DatasetVersion\r\n");
         foreach (var group in report.Groups)
         {
-            if (!string.IsNullOrEmpty(region) && group.Name != region) continue;
             var name = group.Name.Replace("\"", "\"\"", StringComparison.Ordinal);
             if (!char.IsLetterOrDigit(name[0])) name = "'" + name;
             output.Append(System.Globalization.CultureInfo.InvariantCulture,

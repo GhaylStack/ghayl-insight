@@ -68,3 +68,13 @@ Linux cloud, .NET SDK 11.0.101, Node 26.14.0, Docker 29.9.2, PostgreSQL 18.7 Alp
 The source correction in `729a36d` removed HttpContext from the report handlers. The same application sources are present at `2aa0b19`. The full Release build using the command above succeeded with 65 projects, 0 warnings and 0 errors. The three focused Release test processes with `--no-build` produced 64/64 architecture, 10/10 Insight and 3/3 ProductBoundaryTests, with 0 failures and 0 skips. `python3 .github/scripts/check-product.py --results` verified the TRX selections. The earlier browser and session/file runs were separate. Full clean startup, hosted gates and audit review are still open.
 
 نجح البناء بعد فصل سياق HTTP عن معالجات التقارير، ونجحت ٦٤ حالة معمارية وعشر حالات وحدة وثلاث حالات HTTP بلا إخفاق أو تخطٍّ. بقيت بوابات التشغيل النظيف والتحقق المستضاف ومراجعة التدقيق.
+
+## Windows follow-up · 2026-12-13
+
+With Python UTF-8 mode, `python scripts/validate-repository.py`, `python .github/scripts/check-product.py` and `git diff --check` passed on the implementation changes.
+
+After `3c22f42`, readers receive the latest refresh warning without the owner's event history. Sharing changes no longer clear a failed refresh. Region whitespace is normalized once before computing displayed and exported groups. Added unit, HTTP and bilingual mock regression assertions.
+
+تظهر للمشاهد نتيجة آخر تحديث دون سجل المالك، وتتطابق تصفية المنطقة بين التقرير وملف التصدير.
+
+Recheck I04, I07, I08 and I09 with Insight.Tests, ProductBoundaryTests and tests/insight/records.spec.ts on this candidate. Confirm owner-only history, reader warnings across sharing, and identical trimmed region totals on screen and in CSV.

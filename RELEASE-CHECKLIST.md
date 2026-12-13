@@ -16,3 +16,5 @@ Development candidate only. The coordinator owns release gates and publication. 
 - [ ] Coordinator review, release artifacts, checksums, rollback approval, deployment and smoke tests remain outstanding.
 
 هذه نسخة للتطوير والمراجعة. اجتياز الفحوص المحلية لا يكفي للإطلاق. تبقى بوابات التحقق المستضاف والتشغيل النظيف ومراجعة التدقيق والإتاحة والأداء والاستعادة الفعلية واعتماد المنسّق. لم يُنشأ إصدار ولم يتم النشر.
+
+- [ ] Recheck I04, I07, I08 and I09 with Insight.Tests, ProductBoundaryTests and tests/insight/records.spec.ts on this candidate. Confirm owner-only history, reader warnings across sharing, and identical trimmed region totals on screen and in CSV.

@@ -52,8 +52,8 @@ internal static class Records
             .OrderBy(x => x.Code).ThenBy(x => x.Id).Skip((page - 1) * 20).Take(21).ToListAsync(ct).ConfigureAwait(false);
         var ids = rows.Take(20).Select(x => x.Id).ToArray();
         var history = await db.Set<ReportEvent>().AsNoTracking()
-            .Where(x => x.TenantId == tenant && ids.Contains(x.RecordId) && x.Action != "export")
-            .GroupBy(x => x.RecordId).Select(g => new { Id = g.Key, Events = g.OrderByDescending(x => x.At)
+            .Where(x => x.TenantId == tenant && ids.Contains(x.RecordId) && x.Action != "export" && x.Action != "share")
+            .GroupBy(x => x.RecordId).Select(g => new { Id = g.Key, Events = g.OrderByDescending(x => x.Version).ThenByDescending(x => x.At)
                 .Take(10).Select(e => new { e.Version, e.At, e.Action, e.Shared }).ToArray() })
             .ToListAsync(ct).ConfigureAwait(false);
         return Results.Ok(new
@@ -63,7 +63,9 @@ internal static class Records
             items = rows.Take(20).Select(x => new
             {
                 x.Id, x.Code, x.UnitId, x.Shared, x.Version, owned = x.OwnerId == actor, data = Read(x) with { Days = [] },
-                history = history.Where(g => g.Id == x.Id).SelectMany(g => g.Events).OrderByDescending(e => e.At)
+                refreshFailed = history.Where(g => g.Id == x.Id).SelectMany(g => g.Events)
+                    .OrderByDescending(e => e.Version).ThenByDescending(e => e.At).FirstOrDefault()?.Action == "invalid",
+                history = history.Where(g => x.OwnerId == actor && g.Id == x.Id).SelectMany(g => g.Events).OrderByDescending(e => e.At)
                     .Select(e => new { e.Version, e.At, e.Action, e.Shared }).ToArray()
             }).ToArray()
         });
@@ -109,7 +111,7 @@ internal static class Records
         if (revision != row.Version) return Results.Conflict();
         var data = Read(row);
         if ((from ?? data.From) >= (until ?? data.Until) || region?.Length > 160) return Results.BadRequest();
-        var csv = Rules.Csv(Rules.Filter(data, from ?? data.From, until ?? data.Until, region ?? data.Region), region);
+        var csv = Rules.Csv(Rules.Filter(data, from ?? data.From, until ?? data.Until, region ?? data.Region));
         Log(db, row, actor, "export");
         await db.SaveChangesAsync(ct).ConfigureAwait(false);
         return Results.File(Encoding.UTF8.GetBytes(csv), "text/csv; charset=utf-8", $"insight-{row.Code}.csv");

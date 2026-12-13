@@ -71,6 +71,20 @@ public sealed class RulesTests
     }
 
     [Fact]
+    public void TrimmedRegionFiltersMatchOrdinallyInReportAndCsv()
+    {
+        var change = Import("2026-06-01,Muscat,posted,OMR,1000\n2026-06-02,muscat,posted,OMR,250");
+        var data = Rules.Apply(null, change, Actor, Now)!;
+        var selected = Rules.Filter(data, data.From, data.Until, " Muscat ");
+        Assert.Equal("Muscat", selected.Region);
+        Assert.Equal(1000, selected.TotalBaisa);
+        var csv = Rules.Csv(selected);
+        Assert.Contains("Muscat", csv, StringComparison.Ordinal);
+        Assert.DoesNotContain("muscat", csv, StringComparison.Ordinal);
+        Assert.Equal(1250, Rules.Filter(data, data.From, data.Until, "  ").TotalBaisa);
+    }
+
+    [Fact]
     public void RefilterAndExportExactPostedAmounts()
     {
         var change = Import("2026-06-01,مسقط,posted,OMR,1000\n2026-06-02,مسقط,posted,OMR,250\n2026-06-01,=x\"y,posted,OMR,500");
@@ -79,8 +93,8 @@ public sealed class RulesTests
         Assert.Equal(3, data.Groups.Sum(g => g.Count));
         var selected = Rules.Filter(data, data.From, data.Until, "مسقط");
         Assert.Equal(1250, selected.TotalBaisa);
-        Assert.Contains("مسقط\",2,1250,1.250", Rules.Csv(selected, null), StringComparison.Ordinal);
-        Assert.Contains("\"'=x\"\"y\"", Rules.Csv(data, null), StringComparison.Ordinal);
+        Assert.Contains("مسقط\",2,1250,1.250", Rules.Csv(selected), StringComparison.Ordinal);
+        Assert.Contains("\"'=x\"\"y\"", Rules.Csv(data), StringComparison.Ordinal);
         Assert.Null(Rules.Apply(null, change with { Dimension = "sql" }, Actor, Now));
         Assert.Null(Rules.Apply(data, change with { Action = "refresh" }, Guid.NewGuid(), Now));
     }

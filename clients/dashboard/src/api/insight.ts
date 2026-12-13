@@ -9,7 +9,7 @@ export type Details = Period & {
 };
 export type Report = {
   id: string; code: string; version: number; unitId: string; shared: boolean; owned: boolean;
-  data: Details; history: { at: string; version: number; action: string }[];
+  data: Details; refreshFailed: boolean; history: { at: string; version: number; action: string }[];
 };
 export type Change = Pick<Report, "code" | "version" | "unitId" | "shared"> & {
   action: "save" | "refresh" | "share"; text?: string; from?: string; until?: string;

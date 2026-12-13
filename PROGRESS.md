@@ -55,3 +55,9 @@ dotnet test src/Tests/Integration.Tests -c Release --no-build --filter "FullyQua
 ### Final Linux check · آخر فحص
 
 `729a36d` application source passed the Release build with warnings as errors and 77/77 focused backend tests (64 architecture, 10 unit, 3 HTTP). Session and file isolation previously passed 5/5. Resume with the Windows laptop checks above. No connection to the physical laptop was available from the cloud session.
+
+## Windows follow-up · 2026-12-13
+
+After `3c22f42`, readers receive the latest refresh warning without the owner's event history. Sharing changes no longer clear a failed refresh. Region whitespace is normalized once before computing displayed and exported groups. Added unit, HTTP and bilingual mock regression assertions.
+
+تظهر للمشاهد نتيجة آخر تحديث دون سجل المالك، وتتطابق تصفية المنطقة بين التقرير وملف التصدير.

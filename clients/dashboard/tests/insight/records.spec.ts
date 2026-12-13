@@ -38,7 +38,7 @@ for (const width of [375, 768, 1280]) {
         const route = "**/api/v1/insight/records**";
         await mockJsonResponse(page, route, {
           units: [{ id: "a", name: "Sales", arabicName: "المبيعات" }], more: false,
-          items: [{ id: "one", unitId: "a", code: "JUNE", version: 1, shared: true, data, history: [] }],
+          items: [{ id: "one", unitId: "a", code: "JUNE", version: 1, shared: true, owned: false, data, refreshFailed: true, history: [] }],
         });
         await mockJsonResponse(page, "**/records/one?**", {
           ...data, groups: [data.groups[0]], totalBaisa: 1250, region: "Muscat",
@@ -46,6 +46,8 @@ for (const width of [375, 768, 1280]) {
         await page.goto("/insight?culture=" + language);
         const article = page.getByRole("article").filter({ hasText: "JUNE" });
         await expect(article.getByRole("row")).toHaveCount(3);
+        await expect(article.getByRole("alert")).toHaveText(language === "ar-OM"
+          ? "تعذّر الاستيراد. بقيت النتائج السابقة." : "Invalid import. Previous results retained.");
         await expect(page.locator("html")).toHaveAttribute("dir", language === "ar-OM" ? "rtl" : "ltr");
         expect(await page.evaluate(() => document.documentElement.classList.contains("dark"))).toBe(theme === "dark");
         expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
