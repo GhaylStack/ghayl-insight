@@ -6,7 +6,7 @@
 An analyst can turn a reviewed sales extract into a saved regional breakdown of posted Omani rial revenue.</p>
 
 <p align="center">
-  <a href="https://ghaylstack.github.io/ghayl-insight/index.en.html#tour"><strong>Try the interactive demo →</strong></a> ·
+  <a href="https://ghaylstack.github.io/ghayl-insight/index.en.html#example"><strong>Try the interactive demo →</strong></a> ·
   <a href="https://github.com/GhaylStack/ghayl-insight/archive/refs/heads/preview.zip"><strong>Download source ZIP</strong></a> ·
   <a href="https://ghaylstack.github.io/ghayl-insight/docs/en/quickstart/"><strong>Run locally →</strong></a>
 </p>
