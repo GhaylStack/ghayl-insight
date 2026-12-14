@@ -4,6 +4,73 @@ import { installShellMocks } from "../helpers/shell-mocks";
 import { seedAuthedSession, TEST_USER } from "../helpers/auth-seed";
 
 for (const language of ["en-US", "ar-OM"]) {
+  test(`report board isolates current comparable data ${language}`, async ({ page }) => {
+    const ar = language === "ar-OM";
+    await page.setViewportSize({ width: ar ? 375 : 1280, height: 900 });
+    await seedAuthedSession(page, TEST_USER);
+    await installShellMocks(page);
+    await mockJsonResponse(page, "**/api/v1/identity/permissions**", ["Permissions.Insight.Records.View"]);
+    const units = [{ id: "a", name: "East" }, { id: "b", name: "West" }];
+    let version = 1;
+    let revoked = false;
+    let hidden = false;
+    await page.route("**/api/v1/insight/records**", route => {
+      expect(route.request().method()).toBe("GET");
+      if (revoked) return route.fulfill({ status: 403, json: {} });
+      const items = ["ONE", "TWO", "THREE", "FOUR", "FIVE", "COUNT", "WEST", "OLD", "DAY", "FILTER", "FAIL"]
+        .filter(code => !hidden || code !== "TWO").map(code => {
+          const amount = code === "ONE" ? version * 1000 : 4000;
+          return { id: code, code, unitId: code === "WEST" ? "b" : "a", version,
+            shared: true, owned: false, history: [], refreshFailed: code === "FAIL",
+            data: {
+              metric: code === "COUNT" ? "posted-count-v1" : "posted-omr-v1",
+              dimension: code === "OLD" ? "city" : "region", datasetVersion: code + version,
+              from: code === "DAY" ? "2026-06-02" : "2026-06-01", until: "2026-07-01",
+              region: code === "FILTER" ? "Muscat" : null, importedAt: "2026-07-02T10:30:00Z",
+              sourceRows: 7, totalBaisa: amount, groups: [{ name: "Muscat", count: 7, baisa: amount }],
+            } };
+        });
+      return route.fulfill({ json: { units, items, more: false } });
+    });
+    await page.goto("/insight?culture=" + language);
+    const board = page.getByRole("region", { name: ar ? "مقارنة التقارير" : "Compare reports" });
+    const box = (code: string) => board.getByRole("checkbox", { name: new RegExp(code) });
+    const chart = board.getByRole("figure");
+    const refresh = page.getByRole("button", { name: ar ? "تحديث" : "Refresh", exact: true });
+    await expect(box("WEST|FAIL|OLD")).toHaveCount(0);
+    await box("ONE").press("Space");
+    for (const code of ["COUNT", "DAY", "FILTER"]) await expect(box(code)).toBeDisabled();
+    for (const code of ["TWO", "THREE", "FOUR"]) await box(code).check();
+    await expect(box("FIVE")).toBeDisabled();
+    await expect(chart.locator("dd")).toHaveCount(4);
+    const bar = chart.locator("dd div").first();
+    await expect(bar).toHaveAttribute("style", /25%/);
+    version = 2;
+    await refresh.click();
+    await expect(bar).toHaveAttribute("style", /50%/);
+    await expect(chart).toContainText("ONE2");
+    expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+    hidden = true;
+    await refresh.click();
+    await expect(box("ONE")).not.toBeChecked();
+    await expect(box("TWO")).toHaveCount(0);
+    await expect(chart).toHaveCount(0);
+    await box("COUNT").check();
+    await expect(chart.locator("dd")).toHaveText(new Intl.NumberFormat(language).format(7));
+    await board.getByRole("combobox").selectOption("b");
+    await expect(chart).toHaveCount(0);
+    await expect(box("ONE")).toHaveCount(0);
+    await box("WEST").check();
+    await page.reload();
+    await expect(box("ONE")).toBeVisible();
+    await expect(chart).toHaveCount(0);
+    await box("ONE").check();
+    revoked = true;
+    await refresh.click();
+    await expect(board).toHaveCount(0);
+    await expect(page.getByRole("article")).toHaveCount(0);
+  });
+
   test(`owner compares authorized revisions over the same period ${language}`, async ({ page }, testInfo) => {
     await page.setViewportSize({ width: language === "ar-OM" ? 375 : 1280, height: 900 });
     await page.addInitScript(dark => localStorage.setItem("GhaylInsight.theme", dark ? "dark" : "light"), language === "ar-OM");

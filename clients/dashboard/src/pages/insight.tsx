@@ -5,6 +5,7 @@ import { useAuth } from "@/auth/use-auth";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { ApiRequestError } from "@/lib/api-client";
+import { ReportBoard } from "./insight-board";
 import { download, getRecords, readReport, saveRecord, previewFeed, type Change, type Details, type Period, type Report } from "@/api/insight";
 
 const panel = "grid min-w-0 gap-3 rounded-xl border border-[var(--color-border)] bg-[var(--color-card)] p-4";
@@ -138,6 +139,9 @@ function Workspace({ scope, edit }: { scope: string; edit: boolean }) {
       {list.isPending && <p role="status">{t("product.loading")}</p>}
       {!denied && !list.isError && list.data && <>
         {!items.length && <p>{t("product.empty")}</p>}
+        {!id && items.length > 1 && <ReportBoard key={JSON.stringify([page, edit, list.data.units.map(u => u.id)])}
+          units={list.data.units.map(u => ({ id: u.id, name: unitName(u) }))} reports={items}
+          pending={list.isFetching} />}
         {new Set(items.map(x => x.data.datasetVersion)).size > 1 && <p role="status">{t("product.mix")}</p>}
         {items.map(report => {
           const unit = list.data?.units.find(u => u.id === report.unitId);
