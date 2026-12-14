@@ -20,4 +20,4 @@ PostgreSQL enforces uniqueness of the normalized code per owner within the tenan
 
 The API and DbMigrator share module registration. Apply migrations through DbMigrator. Use Contracts for cross-module references.
 
-[GitHub](https://github.com/GhaylStack/ghayl-insight/tree/main/src/Modules/Insight) · [Development](development.md)
+[GitHub](https://github.com/GhaylStack/ghayl-insight/tree/preview/src/Modules/Insight) · [Development](development.md)
