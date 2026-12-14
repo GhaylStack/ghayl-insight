@@ -28,11 +28,18 @@ Group posted sales by region and period. Check the last import before sharing th
 
 ## Explore Ghayl Insight
 
-[![Ghayl Insight · Governed business analytics](site/showcase/en.webp)](https://ghaylstack.github.io/ghayl-insight/index.en.html#tour)
+<p align="center">
+  <a href="https://ghaylstack.github.io/ghayl-insight/index.en.html#tour">
+    <picture>
+      <source media="(prefers-color-scheme: dark)" srcset="site/showcase/desktop-en-dark.png">
+      <img src="site/showcase/desktop-en-light.png" width="100%" alt="Ghayl Insight · Governed business analytics">
+    </picture>
+  </a>
+</p>
 
 <p align="center">
-  <a href="site/showcase/en.webp">English</a> ·
-  <a href="site/showcase/ar.webp">العربية</a> ·
+  <a href="site/showcase/desktop-en-light.png">English</a> ·
+  <a href="site/showcase/desktop-ar-light.png">العربية</a> ·
   <a href="docs/en/architecture.md">Architecture</a>
 </p>
 
