@@ -14,4 +14,4 @@ Use a non-root tenant without impersonation. Assign the role permissions and liv
 
 `Permissions.Insight.Records.View` · `Permissions.Insight.Records.Manage`
 
-This private development repository owns its application source. Its pinned foundation is [GhaylStack 1.1.0](https://github.com/GhaylStack/ghaylstack/tree/8de49efb83121816f5842628946ce6a6096fc94b). [GitHub](https://github.com/GhaylStack/ghayl-insight) · [Quick start](quickstart.md)
+This repository contains the full application source. Its pinned foundation is [GhaylStack 1.1.0](https://github.com/GhaylStack/ghaylstack/tree/8de49efb83121816f5842628946ce6a6096fc94b). [GitHub](https://github.com/GhaylStack/ghayl-insight) · [Quick start](quickstart.md)
