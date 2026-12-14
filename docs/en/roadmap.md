@@ -10,8 +10,8 @@ Use the three rows in the user guide. Confirm the draft is excluded and posted r
 
 Verify shared filters and scoped exports against the saved totals.
 
-## P2 · Further evaluation
+## P2 · Feed acceptance
 
-Evaluate read-only connectors with reviewed joins and scheduling.
+Exercise the [read-only feed](product.md), reject duplicate keys and confirm a changed region mapping stops a scheduled report. External delivery and live database connectors remain outside this workflow.
 
 [Competitor evidence and rationale in English](../research/competitors.md) · [Known limitations](known-limitations.md)

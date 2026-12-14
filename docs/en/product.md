@@ -12,7 +12,7 @@ Choose JUNE-26, start 2026-06-01 inclusive and end 2026-07-01 exclusive. Paste t
 
 Expect OMR 1.750. The chart shows each region’s share. Amounts are whole baisa from zero through one billion per row. The fixed metric posted-omr-v1 excludes drafts. Regions match exactly after trimming. Do not use commas inside fields. The input limit is 64,000 characters, 1,000 rows and 50 result groups.
 
-The stored report includes grouped sums, counts, filters and import time. Raw rows are discarded. Choose Refresh source to create a new revision under the same code. Import time does not prove data freshness. No SQL, live connections, file parsing, refunds or currency conversion.
+The stored report includes grouped sums, counts, filters and import time. Raw rows are discarded. Choose Refresh source to create a new revision under the same code. Import time does not prove data freshness. The optional read-only feed below also accepts operator-managed extracts. SQL, live database queries, refunds and currency conversion are outside this workflow.
 
 ## Access and persistence
 
@@ -43,3 +43,23 @@ Use the version list to reopen an earlier successful import as its owner. The me
 ## API
 
 Use the authenticated tenant client with base path `/api/v1/insight/records`. GET supports `page` and optional `reportId`. POST accepts `code`, `version`, `unitId`, `action` and `shared`. For `save` or `refresh`, provide `metric`, `dimension` set to `region`, `from`, `until`, `text` and optionally `note`, `region` and `sourceAt` with UTC offset. The `share` action only changes visibility. GET `/{id}?revision=1` reads the selected revision. GET `/{id}/csv?revision=1` requires the current revision. Both accept period and region filters. A 404 may mean access was withdrawn. A 422 indicates invalid input. Review the source before retrying.
+
+## Connect an approved sales feed
+
+An operator sets the API environment variable `Insight__FeedDirectory` to an absolute, dedicated directory outside the web root. Give the API read-only access and restrict writing to the approved publisher. Keep the directory and its parents free of links. The dashboard never supplies a path, credentials or URL. Leaving this setting empty disables the feed and suspends scans. No migration is needed. The existing PostgreSQL report JSON stores the schedule, and the report events retain revision history.
+
+Supply two headerless UTF-8 files per unit. Their common filename stem is the uppercase SHA-256 hex digest of the exact UTF-8 tenant ID, a hyphen, then the lowercase unit UUID without dashes. Append `.sales.csv` for five-field rows as above with a region key in column two. Append `.regions.csv` for unique `key,region name` pairs. For synthetic data, run this command from the repository with the actual absolute directory, tenant and unit.
+
+```sh
+node scripts/prepare-insight-feed.mjs /srv/insight-feed acme UNIT-UUID
+```
+
+Open **Read-only sales feed**. Choose a new private report or one of your private reports on the page. Select the unit, June 1 through July 1 exclusive in 2026 and a frequency. Choose **Review region mapping**. In the sample, M1 and M2 both map to Muscat. Five source rows produce four posted rows across three regions and OMR 2,730.000. Compare all mappings and the filtered totals before choosing **Approve mapping and run**. Each source key, including drafts, must resolve exactly once. Duplicate or missing keys reject the entire join. The service checks counts and sums before filtering. Review again if either input changes before approval.
+
+### Scheduling and recovery
+
+Choose once, hourly, daily or weekly. A scheduled delivery is a new private dashboard revision for the owner. There is no mail, webhook or recipient list. Pause before sharing. The API scans up to 40 due reports per active tenant each minute. Each successful run schedules its successor from the scan time and coalesces missed intervals. A version conflict prevents two workers committing the same run. Allow at least one scan after restart.
+
+Every run rechecks the owner's active account, both permissions and the active unit. Access denial or a changed mapping stops the schedule. Missing, malformed or inaccessible input leaves the previous totals visible, retries after 5 and 15 minutes, then stops. Correct the source or access and review again. Expand the report feed details to inspect both SHA-256 fingerprints, approval time and run origin. Publish extracts by atomic replacement. Pause schedules before changing both files together.
+
+The records POST supports `feed: true`, `shared: false` and `intervalHours` of 0, 1, 24 or 168. Omit text and sourceAt. Send the normal save or refresh definition for a preview, then repeat with the returned `approval`. Use action `pause` with the current code, unit and version to disable the schedule.

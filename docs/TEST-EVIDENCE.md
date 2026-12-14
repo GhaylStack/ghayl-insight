@@ -187,3 +187,19 @@ The [competitor study](research/competitors.md) identifies guided filters, share
 The dashboard production build and scoped ESLint passed. Chromium ran the complete dashboard product spec against Vite preview at localhost port 19272 with one worker and mocked HTTP routes. All 18 tests passed. First attempts hit the sandbox browser path and a Vite server lock. The successful run used installed Chromium 159 and the freshly built dashboard.
 
 The two new cases used English light at 1280 px and Arabic dark at 375 px. The fixture changed from OMR 1.750 and three rows to OMR 1.550 and four. Assertions covered the net decrease of 200 baisa, the additional row, the regional breakdown, explicit filter parameters, a mismatched metric and removal of the report after a 404. Reader cases checked absence of the owner controls. Both comparison screenshots were inspected. The live Docker-backed API suite was outside this dashboard-only run.
+
+## 2026-12-14 · Read-only sales feed, reviewed region join and private schedules
+
+Runtime and dashboard source `c63ed6cfa69b4479e574209d11b988a8751885c2`. Windows, .NET SDK 11.0.101, Release, two logical processors. Incremental builds reused the existing restored dependency graph. Test-only follow-up changes use asynchronous fixture I/O and correct the HTTP test request initializer.
+
+- Insight and Organizations contracts and runtime modules built with zero warnings or errors. No database schema change. Both the API and DbMigrator publishes and their four rebuilt module assemblies carry product version `1.1.0+c63ed6cfa69b4479e574209d11b988a8751885c2`.
+- `dotnet test src/Tests/Insight.Tests/Insight.Tests.csproj -c Release --no-restore -m:2 -p:BuildProjectReferences=false` passed 19/19. Tests exercise real temporary feed files, wrong tenant and unit, rejected overrides, duplicate and missing keys, many-to-one conservation, input binding, two retry delays, terminal failures and recovery.
+- Dashboard TypeScript project build, Vite production build and targeted ESLint passed. Playwright Chromium on port 19340 passed 20/20 in `tests/insight/records.spec.ts` with simulated HTTP responses. English and Arabic cases verified an explicit review step and that changing the period discards stale approval. Browser tests did not connect to a production feed.
+- `node scripts/build-docs.mjs` regenerated 18 bilingual handbook articles. Both search indexes contain `Insight__FeedDirectory`. The [operator procedure](en/product.md) and [الدليل العربي](ar/product.md) include a reproducible sample and recovery steps.
+- Local logs under `review-packages/extension/publish/insight` beside this checkout include `verified-unit.log`, `browser.log`, `vite.log`, per-project Release logs and the incremental PowerShell recipe `verify.ps1`. These are local trial artifacts. No external recipients or delivery channels were exercised.
+
+The test-only commit was `c7bca7b8021a91dbd6f8c777a84cfc6e3f78e743`. The Release integration command below passed 5/5 against isolated Testcontainers PostgreSQL 18.7 and RustFS. See `http.log`. The HTTP test configured a temporary unit feed, rejected approval after changing the mapping, accepted the reviewed pair, and rejected replay of that create request. It invoked the real worker with a future due time twice, checked the report advanced once from 1,250 to 2,000 baisa, then changed the mapping and observed scheduling stop. This exercises the persisted scan and authorization path directly. The test did not wait an hour for the timer or restart the service between runs. No hosted CI result is claimed.
+
+```sh
+dotnet test src/Tests/Integration.Tests/Integration.Tests.csproj -c Release --no-restore -m:2 -p:BuildProjectReferences=false --filter "FullyQualifiedName~ProductBoundaryTests"
+```
