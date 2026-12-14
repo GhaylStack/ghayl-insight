@@ -1,20 +1,24 @@
 <!doctype html>
 <html lang="en" dir="ltr"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Ghayl Insight · GhaylStack</title><meta name="description" content="Check data sources and refresh history before sharing a report with your unit. Reconcile the displayed values with an authorized export."><meta name="robots" content="noindex"><link rel="icon" href="a/mark.svg"><link rel="stylesheet" href="type.css"><link rel="stylesheet" href="field-guide.css"></head>
-<body><a class="skip" href="#main">Skip to content</a>
+<body class="product-insight"><a class="skip" href="#main">Skip to content</a>
 <header><nav><a class="logo" href="#"><img alt="" src="a/mark.svg">Ghayl Insight</a><div class="links"><a href="#tour">Tour</a><a href="#modules">Features</a><a href="#architecture">Architecture</a><a href="#technology">Tech</a><a href="#docs">Docs</a></div>
-<button id="language" lang="ar">العربية</button><button id="search" aria-label="Search documentation" aria-keyshortcuts="Control+k Meta+k"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="10" cy="10" r="7"/><path d="m15 15 6 6"/></svg><kbd>Ctrl K</kbd></button><button id="theme" aria-label="Change theme">☼</button><a class="git" href="https://github.com/GhaylStack/ghayl-insight/tree/codex/insight-release"><img alt="GitHub" src="a/github.png"></a></nav></header>
+<button id="language" lang="ar">العربية</button><button id="search" aria-label="Search documentation" aria-keyshortcuts="Control+k Meta+k"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="10" cy="10" r="7"/><path d="m15 15 6 6"/></svg><kbd>Ctrl K</kbd></button><button id="theme" aria-label="Change theme">☼</button><a class="git" href="https://github.com/GhaylStack/ghayl-insight/tree/codex/ghayl-experience"><img alt="GitHub" src="a/github.png"></a></nav></header>
 <main id="main"><section class="hero">
   <div class="intro">
-    <div class="eyebrow">GhaylStack · Private preview</div>
+    <div class="eyebrow">GhaylStack · Development preview</div>
     <h1>See what counts<br><em>toward the total.</em></h1>
     <p>Check data sources and refresh history before sharing a report with your unit. Reconcile the displayed values with an authorized export.</p>
     <div class="actions">
-      <a class="cta" href="#tour">Explore the workspace <span aria-hidden="true">→</span></a>
-      <a data-start-source class="secondary" href="docs/en/quickstart/index.html">Run locally</a>
+      <a class="cta" data-source-zip href="https://github.com/GhaylStack/ghayl-insight/archive/refs/heads/codex/ghayl-experience.zip">
+        <svg viewBox="0 0 24 24" width="19" height="19" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3v12m-5-5 5 5 5-5M4 16v4h16v-4"/></svg>
+        Download development source <bdi>ZIP</bdi>
+      </a>
+      <a class="secondary" data-demo href="#tour">Try in browser <span aria-hidden="true">→</span></a>
     </div>
+    <a data-start-source class="setup" href="docs/en/quickstart/index.html">Requirements and setup <span aria-hidden="true">→</span></a>
     <a class="trial" href="http://localhost:21440/login?culture=en-US">Local server running? Open sign-in</a>
   </div>
-  <figure class="lab" aria-labelledby="example-title" hidden>
+  <figure id="example" class="lab" aria-labelledby="example-title" hidden>
     <div class="lab-head"><strong id="example-title">Filter posted sales</strong><span class="scene-no">Offline example</span></div>
     <div class="lab-view" aria-hidden="true"></div>
     <figcaption>
@@ -26,7 +30,7 @@
 <div class="paths">
   <a href="docs/en/product/index.html">Step-by-step guide <span aria-hidden="true">→</span></a>
   <a href="docs/en/known-limitations/index.html">Preview limits <span aria-hidden="true">→</span></a>
-  <a href="https://github.com/GhaylStack/ghayl-insight/tree/codex/insight-release/docs/TEST-EVIDENCE.md">Test evidence <span aria-hidden="true">→</span></a>
+  <a href="https://github.com/GhaylStack/ghayl-insight/tree/codex/ghayl-experience/docs/TEST-EVIDENCE.md">Test evidence <span aria-hidden="true">→</span></a>
 </div>
 <section id="tour"><small>01 / PRODUCT TOUR</small><h2>Explore the workspace.</h2><p>Choose a unit-approved feed and review the region mapping supplied by the operator. Check the rows and total before scheduling a refresh under the report owner’s account. Switch the view or language below. Select the screenshot to enlarge it.</p>
 <div class="choices" role="group" aria-label="Screenshot language"><button data-shot="ar" aria-pressed="false" lang="ar">العربية</button><button data-shot="en" aria-pressed="true" lang="en">English</button></div><div class="walk-views" role="group" aria-label="View"><button type="button" data-view="overview" data-detail="Main application screen and navigation controls" aria-pressed="false">Workspace</button><button type="button" data-view="focus" data-detail="Approved sales feed and report comparison against an earlier revision" aria-pressed="true">Sales feed mapping</button></div><div class="screens"><div><a id="full" href="showcase/en.webp"><img id="screen" src="showcase/en.webp" loading="lazy" alt="Ghayl Insight in English"></a><p id="caption" aria-live="polite">Ghayl Insight in English</p></div></div><div class="walk-box"><div><small>Local exercise · inputs are not saved</small><h3 id="walk-title">How much did sales change?</h3><p>This exercise compares equal periods in one region and currency. Percentage change from zero is undefined. The report board in the application requires matching dates and region.</p><a href="docs/en/product/index.html">Read the walkthrough</a></div><form data-walk="insight" aria-labelledby="walk-title"><label><span>Previous period</span><input type="number" dir="ltr" inputmode="decimal" min="0" max="100000" step="0.001" value="2100" required></label><label><span>Current period</span><input type="number" dir="ltr" inputmode="decimal" min="0" max="100000" step="0.001" value="2730" required></label><div class="walk-footer"><output id="walk-result" aria-live="polite"></output><button type="reset">Reset</button></div></form></div></section>
@@ -38,6 +42,6 @@
 <section id="technology"><small>04 / GHAYLSTACK</small><h2>Technology ecosystem</h2><p>Review tool versions before running the application from source.</p><a class="secondary" href="docs/en/development/index.html">.NET 11 · PostgreSQL 18 · Valkey · RustFS · Docker</a>
 <div class="strip"><span><img alt="" src="a/net.svg?v=47a549c"/>.NET</span><span><img alt="" src="a/aspire.svg?v=47a549c"/>Aspire</span><span><img alt="" src="a/pg-small.png?v=47a549c"/>PostgreSQL</span><span><img alt="" src="a/docker.png?v=47a549c"/>Docker</span><span><img alt="" src="a/react.svg?v=47a549c"/>React</span><span><img alt="" src="a/typescript.svg?v=47a549c"/>TypeScript</span><span><img alt="" src="a/nodejs.svg?v=47a549c"/>Node.js</span><span><img alt="" src="a/github.png?v=47a549c"/>GitHub</span></div></section>
 <div id="docs" class="stack-start"><div><strong>Getting started</strong><h2>User and developer handbook</h2><p>Review setup, permissions and preview limitations.</p></div><a class="cta" href="docs/en/index.html">Browse the docs →</a></div></main>
-<footer class="stack-foot"><a class="stack-brand" href="#"><img alt="" height="29" width="27" src="a/mark.svg"><bdi dir="ltr">GhaylStack</bdi></a><span>Ghayl Insight</span><div class="stack-links"><a href="http://localhost:21440/login?culture=en-US">Local sign-in</a><a href="docs/en/known-limitations/index.html">Limitations</a><a href="https://github.com/GhaylStack/ghayl-insight/tree/codex/insight-release">GitHub</a></div></footer>
+<footer class="stack-foot"><a class="stack-brand" href="#"><img alt="" height="29" width="27" src="a/mark.svg"><bdi dir="ltr">GhaylStack</bdi></a><span>Ghayl Insight</span><div class="stack-links"><a href="http://localhost:21440/login?culture=en-US">Local sign-in</a><a href="docs/en/known-limitations/index.html">Limitations</a><a href="https://github.com/GhaylStack/ghayl-insight/tree/codex/ghayl-experience">GitHub</a></div></footer>
 <dialog id="finder" aria-labelledby="searchTitle"><form method="dialog"><label for="term" id="searchTitle">Search the handbook</label><button>Close</button></form><input id="term" type="search" autocomplete="off"><div id="results" aria-live="polite"></div></dialog>
 <script type="application/json" id="catalog"><!--HANDBOOK_SEARCH--></script><script src="showcase.js"></script><script src="walk.js"></script><script src="example.js"></script></body></html>
