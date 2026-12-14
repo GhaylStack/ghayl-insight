@@ -1,0 +1,23 @@
+**/bin/
+**/obj/
+**/node_modules/
+**/dist/
+**/test-results/
+**/playwright-report/
+**/coverage/
+TestResults/
+.bootstrap-source/
+.env
+.env.*
+!.env.example
+*.user
+*.suo
+.DS_Store
+__pycache__/
+*.pyc
+*.pfx
+*.key
+
+# Runtime audit fallback and local configuration must stay off Git.
+**/audit-dlq/
+**/appsettings.Development.local.json

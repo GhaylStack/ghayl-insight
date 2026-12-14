@@ -1,0 +1,7 @@
+{
+  "module": "Insight",
+  "context": "InsightDbContext",
+  "host": "src/Host/GhaylInsight.Api",
+  "project": "src/Host/GhaylInsight.Migrations.PostgreSQL",
+  "output": "Insight"
+}

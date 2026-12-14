@@ -1,0 +1,32 @@
+using GhaylInsight.Framework.Core.Exceptions;
+using GhaylInsight.Modules.Chat.Contracts.v1.DTOs;
+using GhaylInsight.Modules.Chat.Domain;
+using GhaylInsight.Modules.Chat.Localization;
+
+namespace GhaylInsight.Modules.Chat.Features.v1.Internal;
+
+/// <summary>
+/// Small assertion helpers used by channel/message handlers so the rules stay in one place.
+/// Throws framework-aware exceptions so the global handler emits the right HTTP status.
+/// </summary>
+internal static class ChannelAuthorization
+{
+    public static ChannelMember RequireMember(this ChatChannel channel, string userId)
+    {
+        var member = channel.Members.FirstOrDefault(m => string.Equals(m.UserId, userId, StringComparison.Ordinal));
+        // Use NotFoundException (404) instead of Forbidden so non-members can't probe channel existence.
+        return member ?? throw new NotFoundException("Channel not found.")
+            .Localized<ChatResources>("Chat.ChannelNotFound");
+    }
+
+    public static ChannelMember RequireAdmin(this ChatChannel channel, string userId)
+    {
+        var member = channel.RequireMember(userId);
+        if (member.Role != ChannelMemberRole.Admin)
+        {
+            throw new ForbiddenException("Channel admin role required.")
+                .Localized<ChatResources>("Chat.ChannelAdminRoleRequired");
+        }
+        return member;
+    }
+}
