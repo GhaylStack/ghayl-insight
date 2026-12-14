@@ -124,7 +124,7 @@ function RegionalDifferences({ reference, comparison, swap }: {
       <Button type="button" variant="outline" onClick={swap}>{t("product.boardSwap")}</Button>
     </div>
     <p className="text-sm">{t("product.boardExplain")}</p>
-    <div className="max-h-96 overflow-auto rounded border" role="region" tabIndex={0} aria-label={t("product.regionChanges")}>
+    <div className="max-h-96 overflow-auto rounded border" role="region" aria-label={t("product.regionChanges")}>
       <table className="w-full text-sm tabular-nums [&_th]:p-2 [&_td]:p-2 [&_td]:text-end [&_th]:text-start">
         <caption className="p-2 text-start font-medium" aria-live="polite">
           {count ? t("product.count") : t("product.revenue") + " (OMR)"} · <bdi dir="ltr">{comparison.code}</bdi> − <bdi dir="ltr">{reference.code}</bdi>
