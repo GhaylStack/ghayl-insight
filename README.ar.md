@@ -6,7 +6,7 @@
 يحوّل المحلل بيانات مبيعات مراجعة إلى ملخص محفوظ للإيرادات المرحّلة بالريال العُماني حسب المنطقة.</p>
 
 <p align="center" dir="rtl">
-  <a href="https://ghaylstack.github.io/ghayl-insight/#tour"><strong>جرّب غيل إنسايت الآن ←</strong></a> ·
+  <a href="https://ghaylstack.github.io/ghayl-insight/#example"><strong>جرّب غيل إنسايت الآن ←</strong></a> ·
   <a href="https://github.com/GhaylStack/ghayl-insight/archive/refs/heads/preview.zip"><strong>نزّل المصدر ZIP</strong></a> ·
   <a href="https://ghaylstack.github.io/ghayl-insight/docs/ar/quickstart/"><strong>شغّل التطبيق محليًا ←</strong></a>
 </p>
