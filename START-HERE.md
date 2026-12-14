@@ -1,6 +1,6 @@
 # Ghayl Insight · غيل إنسايت
 
-[جرّب في المتصفّح](https://ghaylstack.github.io/ghayl-insight/#tour) · [Try in browser](https://ghaylstack.github.io/ghayl-insight/index.en.html#tour) · [المصدر · Source ZIP](https://github.com/GhaylStack/ghayl-insight/archive/refs/heads/codex/ghayl-experience.zip)
+[جرّب في المتصفّح](https://ghaylstack.github.io/ghayl-insight/#tour) · [Try in browser](https://ghaylstack.github.io/ghayl-insight/index.en.html#tour) · [المصدر · Source ZIP](https://github.com/GhaylStack/ghayl-insight/archive/refs/heads/preview.zip)
 
 ## العربية
 
