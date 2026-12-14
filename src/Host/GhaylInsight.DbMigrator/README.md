@@ -178,3 +178,27 @@ errors per request.
 The per-tenant pass reuses `TenantService.MigrateTenantAsync` — the
 exact code path the runtime app uses today — so behavior is identical
 between the migrator and the API's startup pass when both are enabled.
+
+## Native PostgreSQL role setup
+
+For the private Windows bundle keep the matching source archive available. Start PowerShell in its `deploy/docker` directory and use PostgreSQL 18 psql against a dedicated database. Have the DBA create `ghaylinsight-db` and the protected bootstrap login `ghaylinsight` with control over roles and the database. For a fresh database install the extensions once using the supplied script. Configure the server address, trusted TLS and authentication through your protected PostgreSQL settings. Do not put passwords on the command line.
+
+```powershell
+$env:PGDATABASE = "ghaylinsight-db"
+$env:ADOPT_LEGACY = "false"
+psql -X -W -v ON_ERROR_STOP=1 -U ghaylinsight -f ./postgres-init/01-create-databases.sql
+if ($LASTEXITCODE) { throw "Extension bootstrap failed" }
+psql -X -W -v ON_ERROR_STOP=1 -U ghaylinsight -f ./database-policy/roles.sql
+if ($LASTEXITCODE) { throw "Role bootstrap failed" }
+```
+
+Enter the bootstrap credential at each initial prompt. The second command then prompts for the new migration password and the new application password, each twice. Generate two independent random alphanumeric secrets of 32–128 characters that differ from the bootstrap secret. These prompts also rotate existing passwords, so freeze all writers first. On legacy databases follow the ownership and rollback checks in `deploy/docker/README.md` and explicitly set ADOPT_LEGACY to true for the approved first transfer only. Clear the switch immediately afterwards.
+
+In a separate protected migration session set `DatabaseOptions__ConnectionString` for **insight_migrator**, `HangfireOptions__SchemaManagedByMigrator=true`, the deployment seed and cache settings. From the extracted bundle's DbMigrator folder run `dotnet GhaylInsight.DbMigrator.dll apply --seed`. Check for exit code zero. A full apply installs the Hangfire schema and applies pending tenant migrations. Then return to the source `deploy/docker` directory.
+
+```powershell
+psql -X -W -v ON_ERROR_STOP=1 -U insight_migrator -f ./database-policy/grants.sql
+if ($LASTEXITCODE) { throw "Grant verification failed" }
+```
+
+Use a distinct application service identity with **insight_app** in its own connection string, the same Hangfire flag and no bootstrap or migration credentials. Start the API only after grants succeed. After any upgrade repeat full migration and grants, verify health, provision a synthetic shared-database tenant on an isolated target, inspect job completion and test a Insight write. Never place a migration login in the tenant catalog.
