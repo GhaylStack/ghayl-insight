@@ -353,18 +353,20 @@ public sealed class ProductBoundaryTests(GhaylWebApplicationFactory factory)
             // assuming a particular request startup time or relying on a fixed sleep.
             var revoke = admin.PostAsync($"/api/v1/organizations/units/{unit}/grants/{manage}/revoke", null, ct);
             await WaitForWritersAsync(db, 1, ct);
-            var save = owner.PostAsJsonAsync(Route, NewRecord("Rejected", unit), ct);
+            async Task CheckRejectedSaveAsync()
+            {
+                using var rejected = await owner.PostAsJsonAsync(Route, NewRecord("Rejected", unit), ct);
+                rejected.StatusCode.ShouldBe(HttpStatusCode.Forbidden);
+            }
             var scheduled = worker.ScanAsync(tenant!, TimeProvider.System.GetUtcNow().AddHours(2), ct);
             async Task ReleaseQueueAsync()
             {
                 await WaitForWritersAsync(db, 3, ct);
                 await transaction.CommitAsync(ct);
             }
-            await Task.WhenAll(revoke, save, scheduled, ReleaseQueueAsync());
+            await Task.WhenAll(revoke, CheckRejectedSaveAsync(), scheduled, ReleaseQueueAsync());
             using var revoked = await revoke;
-            using var rejected = await save;
             revoked.EnsureSuccessStatusCode();
-            rejected.StatusCode.ShouldBe(HttpStatusCode.Forbidden);
             var items = (await owner.GetFromJsonAsync<JsonElement>(Route, ct)).GetProperty("items");
             items.GetArrayLength().ShouldBe(1);
             var snapshot = items[0].GetProperty("data");
