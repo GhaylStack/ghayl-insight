@@ -73,7 +73,7 @@ internal sealed class ScheduleWorker(IServiceScopeFactory scopes, Feed feed, ILo
             foreach (var id in await ids.ToArrayAsync(ct).ConfigureAwait(false))
             {
                 await using var transaction = await db.Database.BeginTransactionAsync(ct).ConfigureAwait(false);
-                await Records.LockScopeAsync(db, tenant.Id!, ct).ConfigureAwait(false);
+                await Records.LockScopeAsync(db, tenant.Id, ct).ConfigureAwait(false);
                 var row = await db.Entries.SingleOrDefaultAsync(e => e.Id == id && e.TenantId == tenant.Id && !e.Shared, ct)
                     .ConfigureAwait(false);
                 if (row is null) continue;

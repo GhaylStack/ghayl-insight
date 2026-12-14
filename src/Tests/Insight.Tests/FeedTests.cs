@@ -68,12 +68,13 @@ public sealed class FeedTests
     {
         var approved = Feed.Review("acme", Sales, Lookup, null, Save, Owner, Now).Report!.Data;
         var rejected = Feed.Review("acme", input, map, null, Save, Owner, Now);
-        var result = ScheduleWorker.Resolve(approved, approved.Feed!, rejected, Now);
+        var receipt = approved.Feed!;
+        var result = ScheduleWorker.Resolve(approved, receipt, rejected, Now);
         Assert.Null(result.Feed!.NextAt);
         Assert.Equal(0, result.Feed.IntervalHours);
         Assert.Equal(1, result.Feed.Attempts);
         Assert.Equal("mapping", result.Feed.Fault);
-        Assert.Equal(approved.Feed!.MappingHash, result.Feed.MappingHash);
+        Assert.Equal(receipt.MappingHash, result.Feed.MappingHash);
         Assert.Equal(approved.DatasetVersion, result.DatasetVersion);
         Assert.Equal(approved.TotalBaisa, result.TotalBaisa);
     }
