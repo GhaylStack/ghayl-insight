@@ -16,6 +16,7 @@ using Microsoft.Extensions.Hosting;
 using System.Runtime.CompilerServices;
 
 [assembly: InternalsVisibleTo("Insight.Tests")]
+[assembly: InternalsVisibleTo("Integration.Tests")]
 [assembly: GhaylModule(typeof(GhaylInsight.Modules.Insight.InsightModule), 1800)]
 
 namespace GhaylInsight.Modules.Insight;
@@ -29,6 +30,8 @@ public sealed class InsightModule : IModule
         builder.Services.AddSingleton<IOrganizationScopePermissions, InsightScope>();
         builder.Services.AddHeroDbContext<InsightDbContext>();
         builder.Services.AddScoped<IDbInitializer, InsightDbInitializer>();
+        builder.Services.AddSingleton<Feed>();
+        builder.Services.AddHostedService<ScheduleWorker>();
     }
 
     public void ConfigureMiddleware(IApplicationBuilder app)

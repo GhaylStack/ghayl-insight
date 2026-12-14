@@ -20,7 +20,7 @@ internal static class Records
         string.Equals(tenant, claim, StringComparison.Ordinal) &&
         !string.Equals(tenant, "root", StringComparison.OrdinalIgnoreCase);
 
-    private static Document Read(Entry entry) =>
+    internal static Document Read(Entry entry) =>
         JsonSerializer.Deserialize<Document>(entry.Payload, JsonSerializerOptions.Web)
         ?? throw new InvalidDataException();
 
@@ -29,17 +29,17 @@ internal static class Records
             (x.OwnerId == actor || x.Shared) &&
             units.Contains(x.UnitId));
 
-    private static void Log(InsightDbContext db, Entry row, Guid actor, string action) =>
+    internal static void Log(InsightDbContext db, Entry row, Guid actor, string action) =>
         db.Add(new ReportEvent
         {
             TenantId = row.TenantId, RecordId = row.Id, ActorId = actor, Action = action,
-            Snapshot = action is "save" or "refresh" ? row.Payload : null,
+            Snapshot = action is "save" or "refresh" or "pause" or "scheduled" ? row.Payload : null,
             At = TimeProvider.System.GetUtcNow(), Version = row.Version, Shared = row.Shared
         });
 
     internal static async Task<IResult> ListAsync(InsightDbContext db, ICurrentUser user,
         IMultiTenantContextAccessor<AppTenantInfo> accessor, IOrganizationParticipants organizations,
-        Guid? reportId, CancellationToken ct, int page = 1)
+        Feed feed, Guid? reportId, CancellationToken ct, int page = 1)
     {
         var tenant = accessor.MultiTenantContext.TenantInfo?.Id;
         var actor = user.GetUserId();
@@ -58,7 +58,7 @@ internal static class Records
             .ToListAsync(ct).ConfigureAwait(false);
         return Results.Ok(new
         {
-            units, metrics = Rules.Metrics, more = rows.Count > 20,
+            feedEnabled = feed.Enabled, units, metrics = Rules.Metrics, more = rows.Count > 20,
             today = Rules.Today(TimeProvider.System.GetUtcNow()),
             items = rows.Take(20).Select(x => new
             {
@@ -122,7 +122,7 @@ internal static class Records
         return Results.File(Encoding.UTF8.GetBytes(csv), "text/csv; charset=utf-8", $"insight-{row.Code}.csv");
     }
 
-    internal static async Task<IResult> SaveAsync(Change request, IOrganizationParticipants organizations, InsightDbContext db, ICurrentUser user,
+    internal static async Task<IResult> SaveAsync(Change request, Feed feed, IOrganizationParticipants organizations, InsightDbContext db, ICurrentUser user,
         IMultiTenantContextAccessor<AppTenantInfo> accessor, CancellationToken ct)
     {
         var tenant = accessor.MultiTenantContext.TenantInfo?.Id;
@@ -143,8 +143,28 @@ internal static class Records
         if (row is not null && row.UnitId != request.UnitId) return Results.Conflict();
         var prior = row is null ? null : Read(row);
         var failure = "definition";
-        var next = request.Action == "share" && row is not null && request.Text is null
-            ? prior : Rules.Apply(prior, request, actor, TimeProvider.System.GetUtcNow(), out failure);
+        var now = TimeProvider.System.GetUtcNow();
+        Document? next;
+        if (request.Feed)
+        {
+            if (row?.Shared == true) return Results.Conflict();
+            var reviewed = await feed.LoadAsync(tenant!, unit, prior, request, actor, now, ct).ConfigureAwait(false);
+            if (reviewed is null) return Results.UnprocessableEntity();
+            if (request.Approval is null)
+                return Results.Ok(reviewed with { Data = reviewed.Data with { Days = [] } });
+            if (request.Approval != reviewed.Approval) return Results.Conflict();
+            next = reviewed.Data;
+        }
+        else if (request.Action == "pause" && prior?.Feed is { } schedule && !request.Shared)
+        {
+            next = prior with { Feed = schedule with { IntervalHours = 0, NextAt = null } };
+        }
+        else
+        {
+            if (prior?.Feed?.IntervalHours > 0) return Results.Conflict();
+            next = request.Action == "share" && row is not null && request.Text is null
+                ? prior : Rules.Apply(prior, request, actor, now, out failure);
+        }
         if (next is null)
         {
             if (row is not null && request.Action == "refresh")

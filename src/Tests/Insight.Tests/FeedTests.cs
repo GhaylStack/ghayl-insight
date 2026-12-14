@@ -1,0 +1,90 @@
+using GhaylInsight.Modules.Insight.Contracts.v1;
+using GhaylInsight.Modules.Insight.Features.v1;
+using Microsoft.Extensions.Configuration;
+using Xunit;
+
+namespace Insight.Tests;
+
+public sealed class FeedTests
+{
+    private static readonly Guid Owner = Guid.NewGuid();
+    private static readonly DateTimeOffset Now = new(2026, 7, 1, 0, 0, 0, TimeSpan.Zero);
+    private static readonly Change Save = new("JUNE", 0, "save", From: new DateOnly(2026, 6, 1),
+        Until: new DateOnly(2026, 7, 1), Metric: "posted-omr-v1", Dimension: "region",
+        UnitId: Guid.NewGuid(), Feed: true, IntervalHours: 24);
+    private const string Sales = "2026-06-01,A,posted,OMR,1000\n2026-06-02,B,posted,OMR,250\n2026-06-01,A,draft,OMR,9000";
+    private const string Lookup = "A,Muscat\nB,Muscat";
+
+    [Theory]
+    [InlineData("A,Muscat\n A ,Sur\nB,Dhofar")]
+    [InlineData("A,Muscat\nA,Muscat\nB,Dhofar")]
+    [InlineData("A,Muscat")]
+    [InlineData("A,Muscat\nB,")]
+    public void RejectsAmbiguousOrIncompleteJoins(string map) =>
+        Assert.Null(Feed.Review("acme", Sales, map, null, Save, Owner, Now));
+
+    [Fact]
+    public void RollupConservesTotalsAndBindsApprovalToInputs()
+    {
+        var preview = Feed.Review("acme", Sales, Lookup, null, Save, Owner, Now)!;
+        var group = Assert.Single(preview.Data.Groups);
+        Assert.Equal(1250, group.Baisa);
+        Assert.Equal(2, group.Count);
+        Assert.Equal(3, preview.Data.SourceRows);
+        Assert.Equal(Now.AddDays(1), preview.Data.Feed!.NextAt);
+        Assert.NotEqual(preview.Approval, Feed.Review("other", Sales, Lookup, null, Save, Owner, Now)!.Approval);
+        Assert.NotEqual(preview.Approval, Feed.Review("acme", Sales, Lookup, null, Save with { IntervalHours = 1 }, Owner, Now)!.Approval);
+        Assert.NotEqual(preview.Approval, Feed.Review("acme", Sales, Lookup, null, Save, Guid.NewGuid(), Now)!.Approval);
+    }
+
+    [Fact]
+    public void RetriesStopAndMappingOrAuthorizationChangesRequireReview()
+    {
+        var data = Feed.Review("acme", Sales, Lookup, null, Save, Owner, Now)!.Data;
+        var receipt = data.Feed!;
+        var retry = ScheduleWorker.Resolve(data, receipt, null, Now);
+        Assert.Equal(Now.AddMinutes(5), retry.Feed!.NextAt);
+        Assert.Equal(data.TotalBaisa, retry.TotalBaisa);
+        var again = ScheduleWorker.Resolve(retry, retry.Feed, null, Now);
+        Assert.Equal(Now.AddMinutes(15), again.Feed!.NextAt);
+        Assert.Null(ScheduleWorker.Resolve(again, again.Feed, null, Now).Feed!.NextAt);
+        Assert.Null(ScheduleWorker.Failed(data, receipt, Now, "denied").Feed!.NextAt);
+        var changed = Feed.Review("acme", Sales, "A,Sur\nB,Sur", null, Save, Owner, Now);
+        Assert.Null(ScheduleWorker.Resolve(data, receipt, changed, Now).Feed!.NextAt);
+        var good = Feed.Review("acme", Sales.Replace("1000", "2000", StringComparison.Ordinal), Lookup, null, Save, Owner, Now.AddDays(1));
+        var refreshed = ScheduleWorker.Resolve(retry, retry.Feed, good, Now.AddDays(1));
+        Assert.Equal(2250, refreshed.TotalBaisa);
+        Assert.Equal(0, refreshed.Feed!.Attempts);
+        Assert.Equal(Now, refreshed.Feed.ReviewedAt);
+        Assert.True(refreshed.Feed.Automatic);
+    }
+
+    [Fact]
+    public async Task OnlyReadsScopedFilesAndRejectsOverrides()
+    {
+        var dir = Directory.CreateTempSubdirectory();
+        try
+        {
+            var config = new ConfigurationBuilder().AddInMemoryCollection().Build();
+            config["Insight:FeedDirectory"] = dir.FullName;
+            var feed = new Feed(config);
+            var unit = Save.UnitId!.Value;
+            var stem = Path.Combine(dir.FullName, Feed.FileStem("acme", unit));
+            File.WriteAllText(stem + ".sales.csv", Sales);
+            File.WriteAllText(stem + ".regions.csv", Lookup);
+            Task<ReviewedFeed?> Run(string tenant, Change change) =>
+                feed.LoadAsync(tenant, change.UnitId!.Value, null, change, Owner, Now, TestContext.Current.CancellationToken);
+            Assert.NotNull(await Run("acme", Save));
+            Assert.Null(await Run("other", Save));
+            Assert.Null(await Run("acme", Save with { UnitId = Guid.NewGuid() }));
+            Assert.Null(await Run("acme", Save with { Text = Sales }));
+            Assert.Null(await Run("acme", Save with { Shared = true }));
+            Assert.Null(await Run("acme", Save with { IntervalHours = -1 }));
+            Assert.Equal(Sales, File.ReadAllText(stem + ".sales.csv"));
+        }
+        finally
+        {
+            dir.Delete(true);
+        }
+    }
+}

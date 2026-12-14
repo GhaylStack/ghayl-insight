@@ -162,3 +162,51 @@ for (const width of [375, 768, 1280]) {
     }
   }
 }
+
+for (const language of ["en-US", "ar-OM"]) {
+  test(`approve scoped feed after review ${language}`, async ({ page }) => {
+    const arabic = language === "ar-OM";
+    await page.setViewportSize({ width: arabic ? 375 : 1200, height: 900 });
+    await seedAuthedSession(page, TEST_USER);
+    await installShellMocks(page);
+    await mockJsonResponse(page, "**/api/v1/identity/permissions**",
+      ["Permissions.Insight.Records.View", "Permissions.Insight.Records.Manage"]);
+    let previews = 0;
+    let saves = 0;
+    await page.route("**/api/v1/insight/records**", route => {
+      if (route.request().method() === "GET")
+        return route.fulfill({ json: { units: [{ id: "unit", name: "Muscat" }], items: [], feedEnabled: true } });
+      const body = route.request().postDataJSON();
+      expect(body).toMatchObject({ feed: true, code: "JUNE", version: 0, shared: false, unitId: "unit", intervalHours: 24 });
+      expect(body.text).toBeUndefined();
+      if (!body.approval) {
+        previews++;
+        return route.fulfill({ json: { approval: "digest", mapping: { M: "Muscat" },
+          data: { sourceRows: 2, totalBaisa: 1250, groups: [{ count: 2, baisa: 1250, name: "Muscat" }] } } });
+      }
+      expect(body.approval).toBe("digest");
+      saves++;
+      return route.fulfill({ json: { id: "report", code: "JUNE", version: 1 } });
+    });
+    await page.goto("/insight?culture=" + language);
+    const panel = page.locator("details").filter({ hasText: arabic ? "مصدر المبيعات للقراءة فقط" : "Read-only sales feed" });
+    await panel.locator("summary").press("Enter");
+    await panel.locator("[name=code]").fill("JUNE");
+    await panel.locator("[name=unitId]").selectOption("unit");
+    await panel.locator("[name=from]").fill("2026-06-01");
+    await panel.locator("[name=until]").fill("2026-07-01");
+    await panel.locator("[name=intervalHours]").selectOption("24");
+    await panel.locator("[type=submit]").click();
+    const approval = panel.getByRole("button", { name: arabic ? "اعتماد الربط والتشغيل" : "Approve mapping and run" });
+    await expect(approval).toBeVisible();
+    await expect(panel.getByRole("listitem")).toContainText("Muscat");
+    expect(saves).toBe(0);
+    await panel.locator("[name=until]").fill("2026-06-30");
+    await expect(approval).toHaveCount(0);
+    await panel.locator("[type=submit]").click();
+    await approval.press("Enter");
+    await expect.poll(() => saves).toBe(1);
+    expect(previews).toBe(2);
+    expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+  });
+}

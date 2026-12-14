@@ -12,7 +12,7 @@ namespace GhaylInsight.Modules.Organizations.Authorization;
 
 public sealed class OrganizationAccess(
     OrganizationsDbContext db, ICurrentUser caller, IUserPermissionService permissions,
-    IUserRoleService roles, TimeProvider clock, IEnumerable<IOrganizationScopePermissions> scopeProviders) : IOrganizationAccess, IOrganizationParticipants, IOrganizationDuty
+    IUserRoleService roles, IUserProfileService profiles, TimeProvider clock, IEnumerable<IOrganizationScopePermissions> scopeProviders) : IOrganizationAccess, IOrganizationParticipants, IOrganizationDuty
 {
     internal bool CanScope(string permission) => OrganizationsPermissions.CanScope(permission, scopeProviders);
 
@@ -96,6 +96,18 @@ public sealed class OrganizationAccess(
             return false;
         var units = await AllowedUnitsAsync(RequireTenant(), subject, permission, cancellationToken).ConfigureAwait(false);
         return await units.AnyAsync(x => x.Id == unitId, cancellationToken).ConfigureAwait(false);
+    }
+
+    public async Task<bool> HasJobScopeAsync(string tenantId, Guid userId, Guid unitId, string permission, CancellationToken cancellationToken = default)
+    {
+        if (string.IsNullOrWhiteSpace(tenantId) || db.TenantInfo?.Id != tenantId || !CanScope(permission) ||
+            !(await profiles.GetAsync(userId.ToString(), cancellationToken).ConfigureAwait(false)).IsActive)
+            return false;
+        await permissions.InvalidatePermissionCacheAsync(userId.ToString(), cancellationToken).ConfigureAwait(false);
+        if (!await permissions.HasPermissionAsync(userId.ToString(), permission, cancellationToken).ConfigureAwait(false))
+            return false;
+        var units = await AllowedUnitsAsync(tenantId, userId, permission, cancellationToken).ConfigureAwait(false);
+        return await units.AnyAsync(u => u.Id == unitId && u.IsActive, cancellationToken).ConfigureAwait(false);
     }
 
     public async Task<bool> IsEligibleAsync(string tenantId, Guid userId, Guid unitId, string permission, CancellationToken cancellationToken = default)

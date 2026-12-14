@@ -5,7 +5,7 @@ import { useAuth } from "@/auth/use-auth";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { ApiRequestError } from "@/lib/api-client";
-import { download, getRecords, readReport, saveRecord, type Details, type Period, type Report } from "@/api/insight";
+import { download, getRecords, readReport, saveRecord, previewFeed, type Change, type Details, type Period, type Report } from "@/api/insight";
 
 const panel = "grid min-w-0 gap-3 rounded-xl border border-[var(--color-border)] bg-[var(--color-card)] p-4";
 const subtle = "text-sm text-[var(--color-muted-foreground)]";
@@ -98,6 +98,12 @@ function Workspace({ scope, edit }: { scope: string; edit: boolean }) {
           : status === 400 || status === 422 ? t("product.invalid") : t("product.failure")}
       </p>}
       {mutation.isSuccess && <p role="status">{t("product.saved")}</p>}
+      {edit && !denied && list.data?.feedEnabled && !list.isError && <Connector
+        key={JSON.stringify([id, page, items.map(x => [x.id, x.version]), list.data.units.map(u => u.id)])}
+        units={list.data.units.map(u => ({ id: u.id, name: unitName(u) }))}
+        items={items.filter(r => r.owned && !r.shared)} busy={busy}
+        save={change => mutation.mutate(change)}
+        denied={() => void client.resetQueries({ queryKey: ["insight", scope] })} />}
       {edit && !denied && !list.isError && <form className={panel} key={current ? current.id + ":" + current.version : "create"} onSubmit={submit}>
         <h2 className="font-semibold">{current ? t("product.run") : t("product.save")}</h2>
         <p className={subtle}>{t("product.format")}</p>
@@ -142,7 +148,11 @@ function Workspace({ scope, edit }: { scope: string; edit: boolean }) {
               <span>{report.shared ? t("product.shared") : t("product.private")}</span>
               <a className="underline" href={"/insight?report=" + report.id}>{t("product.open")}</a>
             </div>
-            {edit && report.owned && <div className={actions}>
+            {edit && report.owned && !!report.data.feed?.intervalHours && <Button className="justify-self-start"
+              disabled={busy} variant="outline" onClick={() => mutation.mutate({
+                action: "pause", code: report.code, unitId: report.unitId, version: report.version, shared: false,
+              })}>{t("product.pauseFeed")}</Button>}
+            {edit && report.owned && !report.data.feed?.intervalHours && <div className={actions}>
               <Button variant="outline" disabled={busy} onClick={() => {
                 setEditing(report.id);
                 requestAnimationFrame(() => document.querySelector<HTMLInputElement>('input[name="code"]')?.focus());
@@ -268,7 +278,7 @@ function Tiles({ report, scope }: { report: Report; scope: string }) {
     {report.owned && <label>{t("product.history")}
       <select className={select} value={revision} onChange={e => { setComparing(false); setFilters(undefined); setRevision(Number(e.target.value)); }}>
         <option value={report.version}>{t("product.latest")} · {report.version}</option>
-        {report.history.filter(e => e.version !== report.version && ["refresh", "save"].includes(e.action)).map(e =>
+        {report.history.filter(e => e.version !== report.version && ["refresh", "save", "scheduled", "pause"].includes(e.action)).map(e =>
           <option key={e.version} value={e.version}>{e.version} · {date.format(new Date(e.at))}</option>)}
       </select>
     </label>}
@@ -287,11 +297,22 @@ function Tiles({ report, scope }: { report: Report; scope: string }) {
             <bdi>{date.format(new Date(event.at))}</bdi> · {event.version} · {event.action === "invalid"
               ? t(event.reason === "size" ? "product.badSize" : event.reason === "regions" ? "product.badRegions"
                 : event.reason === "row" ? "product.badRow" : "product.invalid")
-              : t("product.saved")}
+              : event.action === "scheduled" ? t("product.scheduled") : event.action === "pause" ? t("product.paused") : t("product.saved")}
           </li>
         ))}
       </ol>
     </details>}
+    {report.owned && data?.feed && <details>
+      <summary className="cursor-pointer">{t("product.feed")} · {data.feed.automatic ? t("product.scheduled") : t("product.reviewed")}</summary>
+      <p>{t("product.reviewed")} <bdi>{date.format(new Date(data.feed.reviewedAt))}</bdi></p>
+      <p>{t("product.sourceDigest")} <bdi>{data.feed.sourceHash}</bdi></p>
+      <p>{t("product.mapDigest")} <bdi>{data.feed.mappingHash}</bdi></p>
+    </details>}
+    {report.owned && report.data.feed && <div role="status">
+      {report.data.feed.fault && <p>{t(report.data.feed.fault === "mapping" ? "product.changedMap" :
+        report.data.feed.fault === "denied" ? "product.denied" : "product.feedError")} · {report.data.feed.attempts}</p>}
+      {report.data.feed.nextAt ? <p>{t("product.nextRun")} <bdi>{date.format(new Date(report.data.feed.nextAt))}</bdi></p> : t("product.paused")}
+    </div>}
     {failed && <p role="alert">{t("product.invalid")}</p>}
     {view.isFetching && <p role="status">{t("product.loading")}</p>}
     {!historical && <form key={JSON.stringify(filters)} className={actions} onSubmit={e => {
@@ -338,4 +359,73 @@ function Tiles({ report, scope }: { report: Report; scope: string }) {
         onClick={() => file.mutate()}>{t("product.csv")}</Button>}
     </>}
   </>;
+}
+
+function Connector({ units, items, busy, save, denied }: {
+  units: { id: string; name: string }[]; items: Report[]; busy: boolean;
+  save: (change: Change) => void; denied: () => void;
+}) {
+  const { t, i18n } = useTranslation("common");
+  const [target, setTarget] = useState("");
+  const current = items.find(x => x.id === target);
+  const preview = useMutation({
+    mutationFn: previewFeed, retry: false, gcTime: 0,
+    onError(error) {
+      if (error instanceof ApiRequestError && [401, 403, 404].includes(error.status)) denied();
+    },
+  });
+  const result = preview.data;
+  const amount = new Intl.NumberFormat(i18n.language, { style: "currency", currency: "OMR" });
+  function review(e: FormEvent<HTMLFormElement>) {
+    e.preventDefault();
+    const form = new FormData(e.currentTarget);
+    const filters = period(form);
+    preview.mutate({
+      ...filters, region: filters.region || undefined, shared: false, feed: true,
+      code: current?.code ?? String(form.get("code")), unitId: current?.unitId ?? String(form.get("unitId")),
+      version: current?.version ?? 0, action: current ? "refresh" : "save",
+      metric: current?.data.metric ?? "posted-omr-v1", dimension: "region", note: current?.data.note ?? undefined,
+      intervalHours: Number(form.get("intervalHours")),
+    });
+  }
+  return <details className={panel}>
+    <summary className="cursor-pointer font-semibold">{t("product.feed")}</summary>
+    <p className={subtle}>{t("product.feedHelp")}</p>
+    <form className="grid gap-3" onSubmit={review} onChange={() => preview.reset()}>
+      <fieldset className="grid min-w-0 gap-3 sm:grid-cols-2" disabled={preview.isPending || busy}>
+        <label>{t("product.destination")}
+          <select className={select} value={target} onChange={e => setTarget(e.target.value)}>
+            <option value="">{t("product.newFeed")}</option>
+            {items.map(r => <option key={r.id} value={r.id}>{r.code}</option>)}
+          </select>
+        </label>
+        <label>{t("product.frequency")}
+          <select className={select} name="intervalHours" key={target} defaultValue={current?.data.feed?.intervalHours ?? 0}>
+            <option value="0">{t("product.once")}</option><option value="1">{t("product.hourly")}</option>
+            <option value="24">{t("product.daily")}</option><option value="168">{t("product.weekly")}</option>
+          </select>
+        </label>
+        {!current && <>
+          <label>{t("product.code")}<Input required name="code" maxLength={64} dir="ltr" /></label>
+          <label>{t("product.unit")}<select className={select} name="unitId" required defaultValue="">
+            <option value="">{t("product.choose")}</option>
+            {units.map(u => <option key={u.id} value={u.id}>{u.name}</option>)}
+          </select></label>
+        </>}
+        <Dates key={"period-" + target} defaults={current?.data} />
+        <Button type="submit" className="self-end">{t(preview.isPending ? "product.loading" : "product.reviewJoin")}</Button>
+      </fieldset>
+    </form>
+    {preview.isError && <p role="alert">{t("product.feedError")}</p>}
+    {result && <section className="grid gap-2 wrap-anywhere" aria-label={t("product.reviewJoin")}>
+      <p>{t("product.matched")} · {result.data.sourceRows}</p>
+      <ul>{Object.entries(result.mapping).map(([key, label]) =>
+        <li key={key}><bdi>{key}</bdi> → <bdi>{label}</bdi></li>)}</ul>
+      <p>{t("product.revenue")} <bdi>{amount.format(result.data.totalBaisa / 1000)}</bdi> · {t("product.count")} {result.data.groups.reduce((n, g) => n + g.count, 0)}</p>
+      <Button disabled={busy} className="justify-self-start" onClick={() => {
+        save({ ...preview.variables, approval: result.approval });
+        preview.reset();
+      }}>{t("product.approveFeed")}</Button>
+    </section>}
+  </details>;
 }

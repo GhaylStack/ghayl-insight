@@ -1,4 +1,7 @@
 using static Integration.Tests.Infrastructure.OrganizationScenario;
+using GhaylInsight.Modules.Insight.Features.v1;
+using Microsoft.Extensions.Configuration;
+using Microsoft.Extensions.Hosting;
 using System.Security.Claims;
 using System.IdentityModel.Tokens.Jwt;
 using GhaylInsight.Modules.Auditing.Persistence;
@@ -251,6 +254,57 @@ public sealed class ProductBoundaryTests(GhaylWebApplicationFactory factory)
         var payloads = await changes.Select(x => x.PayloadJson).ToListAsync(deadline.Token);
         payloads.ShouldAllBe(value => !value.Contains("PrivateMarker") && !value.Contains("SENSITIVE-CODE"));
         payloads.ShouldContain(value => value.Contains("****"));
+    }
+
+    [Fact]
+    public async Task UnitFeedRequiresFreshReviewAndRunsOncePerDueTime()
+    {
+        using var root = await _auth.CreateRootAdminClientAsync();
+        var tenantId = $"feed-{Guid.NewGuid().ToString("N")[..8]}";
+        using var admin = await ProvisionAsync(root, tenantId);
+        var unit = await UnitAsync(admin, await TypeAsync(admin));
+        var config = factory.Services.GetRequiredService<IConfiguration>();
+        var previous = config["Insight:FeedDirectory"];
+        var directory = Directory.CreateTempSubdirectory();
+        try
+        {
+            config["Insight:FeedDirectory"] = directory.FullName;
+            var stem = Path.Combine(directory.FullName, Feed.FileStem(tenantId, unit));
+            File.WriteAllText(stem + ".sales.csv", "2026-06-01,M,posted,OMR,1250");
+            File.WriteAllText(stem + ".regions.csv", "M,Muscat");
+            var request = new { unitId = unit, code = "FEED", version = 0, action = "save", feed = true, intervalHours = 1,
+                from = "2026-06-01", until = "2026-07-01", metric = "posted-omr-v1", dimension = "region", approval = (string?)null };
+            using var preview = await admin.PostAsJsonAsync(Route, request);
+            var approval = (await preview.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("approval").GetString();
+            var approved = request with { approval };
+            File.WriteAllText(stem + ".regions.csv", "M,Sur");
+            (await admin.PostAsJsonAsync(Route, approved)).StatusCode.ShouldBe(HttpStatusCode.Conflict);
+            File.WriteAllText(stem + ".regions.csv", "M,Muscat");
+            (await admin.PostAsJsonAsync(Route, approved)).EnsureSuccessStatusCode();
+            (await admin.PostAsJsonAsync(Route, approved)).StatusCode.ShouldBe(HttpStatusCode.Conflict);
+            File.WriteAllText(stem + ".sales.csv", "2026-06-01,M,posted,OMR,2000");
+
+            await using var scope = factory.Services.CreateAsyncScope();
+            var tenant = await scope.ServiceProvider.GetRequiredService<IMultiTenantStore<AppTenantInfo>>().GetAsync(tenantId);
+            var worker = factory.Services.GetServices<IHostedService>().OfType<ScheduleWorker>().Single();
+            var due = TimeProvider.System.GetUtcNow().AddMinutes(62);
+            await worker.ScanAsync(tenant!, due, CancellationToken.None);
+            await worker.ScanAsync(tenant!, due, CancellationToken.None);
+            var item = (await admin.GetFromJsonAsync<JsonElement>(Route)).GetProperty("items")[0];
+            item.GetProperty("version").GetInt32().ShouldBe(2);
+            item.GetProperty("data").GetProperty("totalBaisa").GetInt64().ShouldBe(2000L);
+            item.GetProperty("history")[0].GetProperty("action").GetString().ShouldBe("scheduled");
+            File.WriteAllText(stem + ".regions.csv", "M,Sur");
+            await worker.ScanAsync(tenant!, due.AddMinutes(65), CancellationToken.None);
+            item = (await admin.GetFromJsonAsync<JsonElement>(Route)).GetProperty("items")[0];
+            item.GetProperty("data").GetProperty("feed").GetProperty("fault").GetString().ShouldBe("mapping");
+            item.GetProperty("data").GetProperty("feed").GetProperty("intervalHours").GetInt32().ShouldBe(0);
+        }
+        finally
+        {
+            config["Insight:FeedDirectory"] = previous;
+            directory.Delete(true);
+        }
     }
 
     private static object NewRecord(string label, Guid unitId = default) => new
