@@ -13,6 +13,7 @@ An analyst can turn a reviewed sales extract into a saved regional breakdown of 
 
 <p align="center">
   <a href="https://ghaylstack.github.io/ghayl-insight/index.en.html#modules">Features</a> ·
+  <a href="https://ghaylstack.github.io/ghayl-insight/index.en.html#case">Decision exercise</a> ·
   <a href="https://ghaylstack.github.io/ghayl-insight/index.en.html#architecture">Architecture</a> ·
   <a href="https://ghaylstack.github.io/ghayl-insight/docs/en/">Developer handbook</a> ·
   <a href="START-HERE.md">Offline setup</a>
@@ -22,7 +23,7 @@ An analyst can turn a reviewed sales extract into a saved regional breakdown of 
   <a href="https://github.com/GhaylStack/ghayl-insight/actions/workflows/ci.yml"><img alt="Product CI · Pull requests" src="https://github.com/GhaylStack/ghayl-insight/actions/workflows/ci.yml/badge.svg?event=pull_request"></a>
 </p>
 
-<p align="center"><strong>English</strong> · <a href="README.ar.md">العربية</a> · <a href="RELEASE-CHECKLIST.md">Development preview</a></p>
+<p align="center"><strong>English</strong> · <a href="README.ar.md">العربية</a> · <a href="RELEASE-CHECKLIST.md">Release checklist</a></p>
 
 ## Explore Ghayl Insight
 

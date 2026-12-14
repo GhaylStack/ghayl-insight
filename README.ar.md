@@ -13,6 +13,7 @@
 
 <p align="center" dir="rtl">
   <a href="https://ghaylstack.github.io/ghayl-insight/#modules">المميزات</a> ·
+  <a href="https://ghaylstack.github.io/ghayl-insight/#case">جرّب قرارًا</a> ·
   <a href="https://ghaylstack.github.io/ghayl-insight/#architecture">بنية النظام</a> ·
   <a href="https://ghaylstack.github.io/ghayl-insight/docs/ar/">دليل المطوّر</a> ·
   <a href="START-HERE.md">التجربة دون اتصال</a>
@@ -22,7 +23,7 @@
   <a href="https://github.com/GhaylStack/ghayl-insight/actions/workflows/ci.yml"><img alt="اختبارات طلبات المراجعة" src="https://github.com/GhaylStack/ghayl-insight/actions/workflows/ci.yml/badge.svg?event=pull_request"></a>
 </p>
 
-<p align="center"><strong>العربية</strong> · <a href="README.md">English</a> · <a href="RELEASE-CHECKLIST.md">نسخة تطويرية</a></p>
+<p align="center"><strong>العربية</strong> · <a href="README.md">English</a> · <a href="RELEASE-CHECKLIST.md">قائمة الإصدار</a></p>
 
 <div dir="rtl" lang="ar">
 
