@@ -63,3 +63,9 @@ Choose once, hourly, daily or weekly. A scheduled delivery is a new private dash
 Every run rechecks the owner's active account, both permissions and the active unit. Access denial or a changed mapping stops the schedule. Missing, malformed or inaccessible input leaves the previous totals visible, retries after 5 and 15 minutes, then stops. Correct the source or access and review again. Expand the report feed details to inspect both SHA-256 fingerprints, approval time and run origin. Publish extracts by atomic replacement. Pause schedules before changing both files together.
 
 The records POST supports `feed: true`, `shared: false` and `intervalHours` of 0, 1, 24 or 168. Omit text and sourceAt. Send the normal save or refresh definition for a preview, then repeat with the returned `approval`. Use action `pause` with the current code, unit and version to disable the schedule.
+
+## Compare reports
+
+On the full report list, choose an authorized unit. With multiple results, compare up to four reports from the current page with matching dates, region filter, metric and region dimension. Check the source, revision and saved total or posted count. Empty and failed refreshes are excluded. Selection is temporary and clears when scope or eligibility changes.
+
+For duplicate codes, verify the report ID beside the code in the list and the result.
