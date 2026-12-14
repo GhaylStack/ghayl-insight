@@ -20,6 +20,11 @@ internal static class Records
         string.Equals(tenant, claim, StringComparison.Ordinal) &&
         !string.Equals(tenant, "root", StringComparison.OrdinalIgnoreCase);
 
+    // Same database, key and transaction lifetime as Organizations.OrganizationWriter.
+    // Read committed ensures scope reads after a queued revocation see its committed grants.
+    internal static Task LockScopeAsync(InsightDbContext db, string tenant, CancellationToken ct) =>
+        db.Database.ExecuteSqlAsync($"SELECT pg_advisory_xact_lock(hashtextextended({tenant}, 4104))", ct);
+
     internal static Document Read(Entry entry) =>
         JsonSerializer.Deserialize<Document>(entry.Payload, JsonSerializerOptions.Web)
         ?? throw new InvalidDataException();
@@ -109,6 +114,8 @@ internal static class Records
         var actor = user.GetUserId();
         if (!Allowed(tenant, user.GetTenant(), actor))
             return Results.Forbid();
+        await using var transaction = await db.Database.BeginTransactionAsync(ct).ConfigureAwait(false);
+        await LockScopeAsync(db, tenant!, ct).ConfigureAwait(false);
         var units = await organizations.ListActiveUnitsAsync(InsightPermissions.View, ct).ConfigureAwait(false);
         var row = await Visible(db, tenant!, actor, units.Select(u => u.Id).ToArray())
             .SingleOrDefaultAsync(x => x.Id == id, ct).ConfigureAwait(false);
@@ -119,6 +126,7 @@ internal static class Records
         var csv = Rules.Csv(Rules.Filter(data, from ?? data.From, until ?? data.Until, region ?? data.Region));
         Log(db, row, actor, "export");
         await db.SaveChangesAsync(ct).ConfigureAwait(false);
+        await transaction.CommitAsync(ct).ConfigureAwait(false);
         return Results.File(Encoding.UTF8.GetBytes(csv), "text/csv; charset=utf-8", $"insight-{row.Code}.csv");
     }
 
@@ -132,6 +140,8 @@ internal static class Records
         var code = Rules.Normalize(request.Code);
         if (code is null || request.Version < 0) return Results.BadRequest();
 
+        await using var transaction = await db.Database.BeginTransactionAsync(ct).ConfigureAwait(false);
+        await LockScopeAsync(db, tenant!, ct).ConfigureAwait(false);
         if (request.UnitId is not Guid unit ||
             (!await organizations.IsActiveUnitAsync(unit, ct).ConfigureAwait(false) ||
              !await organizations.HasScopeAsync(actor, unit, InsightPermissions.View, ct).ConfigureAwait(false) ||
@@ -148,7 +158,7 @@ internal static class Records
         if (request.Feed)
         {
             if (row?.Shared == true) return Results.Conflict();
-            var reviewed = await feed.LoadAsync(tenant!, unit, prior, request, actor, now, ct).ConfigureAwait(false);
+            var reviewed = (await feed.LoadAsync(tenant!, unit, prior, request, actor, now, ct).ConfigureAwait(false)).Report;
             if (reviewed is null) return Results.UnprocessableEntity();
             if (request.Approval is null)
                 return Results.Ok(reviewed with { Data = reviewed.Data with { Days = [] } });
@@ -171,6 +181,7 @@ internal static class Records
             {
                 Log(db, row, actor, "invalid:" + failure);
                 await db.SaveChangesAsync(ct).ConfigureAwait(false);
+                await transaction.CommitAsync(ct).ConfigureAwait(false);
             }
             return Results.UnprocessableEntity();
         }
@@ -192,6 +203,7 @@ internal static class Records
         try
         {
             await db.SaveChangesAsync(ct).ConfigureAwait(false);
+            await transaction.CommitAsync(ct).ConfigureAwait(false);
             return Results.Ok(new { row.Id, code, row.Version });
         }
         catch (DbUpdateConcurrencyException)

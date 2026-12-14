@@ -68,10 +68,15 @@ internal sealed class ScheduleWorker(IServiceScopeFactory scopes, Feed feed, ILo
                   AND ("Payload"->'feed'->>'nextAt')::timestamptz <= {now}
                 ORDER BY ("Payload"->'feed'->>'nextAt')::timestamptz, "Id" LIMIT 40
                 """);
-            var rows = await db.Entries.Where(e => e.TenantId == tenant.Id && !e.Shared && ids.Contains(e.Id))
-                .ToArrayAsync(ct).ConfigureAwait(false);
-            foreach (var row in rows)
+            // The scan is only a hint. Serialize each candidate with unit writers, pauses and
+            // competing schedulers, then reload its version and due time before authorization.
+            foreach (var id in await ids.ToArrayAsync(ct).ConfigureAwait(false))
             {
+                await using var transaction = await db.Database.BeginTransactionAsync(ct).ConfigureAwait(false);
+                await Records.LockScopeAsync(db, tenant.Id!, ct).ConfigureAwait(false);
+                var row = await db.Entries.SingleOrDefaultAsync(e => e.Id == id && e.TenantId == tenant.Id && !e.Shared, ct)
+                    .ConfigureAwait(false);
+                if (row is null) continue;
                 var prior = Records.Read(row);
                 if (prior.Feed is not { IntervalHours: > 0, NextAt: { } due } schedule || due > now) continue;
                 Document next;
@@ -90,13 +95,12 @@ internal sealed class ScheduleWorker(IServiceScopeFactory scopes, Feed feed, ILo
                 Records.Log(db, row, row.OwnerId, next.Feed!.Fault is { } fault ? "invalid:" + fault : "scheduled");
                 try
                 {
-                    // Version is a concurrency token. Another worker or manual pause wins atomically.
                     await db.SaveChangesAsync(ct).ConfigureAwait(false);
+                    await transaction.CommitAsync(ct).ConfigureAwait(false);
                 }
                 catch (DbUpdateConcurrencyException)
                 {
                     db.ChangeTracker.Clear();
-                    return;
                 }
             }
         }
@@ -115,12 +119,15 @@ internal sealed class ScheduleWorker(IServiceScopeFactory scopes, Feed feed, ILo
         var change = new Change(row.Code, row.Version, "refresh", From: prior.From, Until: prior.Until,
             Metric: prior.Metric, Dimension: prior.Dimension, UnitId: row.UnitId, Region: prior.Region,
             Note: prior.Note, Feed: true, IntervalHours: schedule.IntervalHours);
-        var reviewed = await feed.LoadAsync(row.TenantId, row.UnitId, prior, change, row.OwnerId, now, ct).ConfigureAwait(false);
-        return Resolve(prior, schedule, reviewed, now);
+        var read = await feed.LoadAsync(row.TenantId, row.UnitId, prior, change, row.OwnerId, now, ct,
+            schedule.MappingHash).ConfigureAwait(false);
+        return Resolve(prior, schedule, read, now);
     }
 
-    internal static Document Resolve(Document prior, FeedReceipt schedule, ReviewedFeed? reviewed, DateTimeOffset now)
+    internal static Document Resolve(Document prior, FeedReceipt schedule, FeedRead read, DateTimeOffset now)
     {
+        if (read.MappingRejected) return Failed(prior, schedule, now, "mapping");
+        var reviewed = read.Report;
         if (reviewed?.Data.Feed is not { } current) return Failed(prior, schedule, now, "unavailable");
         if (current.MappingHash != schedule.MappingHash) return Failed(prior, schedule, now, "mapping");
         return reviewed.Data with { Feed = current with { ReviewedAt = schedule.ReviewedAt, Automatic = true } };

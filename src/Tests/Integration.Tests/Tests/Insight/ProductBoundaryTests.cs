@@ -288,13 +288,14 @@ public sealed class ProductBoundaryTests(GhaylWebApplicationFactory factory)
             var tenant = await scope.ServiceProvider.GetRequiredService<IMultiTenantStore<AppTenantInfo>>().GetAsync(tenantId);
             var worker = factory.Services.GetServices<IHostedService>().OfType<ScheduleWorker>().Single();
             var due = TimeProvider.System.GetUtcNow().AddMinutes(62);
-            await worker.ScanAsync(tenant!, due, CancellationToken.None);
+            await Task.WhenAll(worker.ScanAsync(tenant!, due, CancellationToken.None),
+                worker.ScanAsync(tenant!, due, CancellationToken.None));
             await worker.ScanAsync(tenant!, due, CancellationToken.None);
             var item = (await admin.GetFromJsonAsync<JsonElement>(Route)).GetProperty("items")[0];
             item.GetProperty("version").GetInt32().ShouldBe(2);
             item.GetProperty("data").GetProperty("totalBaisa").GetInt64().ShouldBe(2000L);
             item.GetProperty("history")[0].GetProperty("action").GetString().ShouldBe("scheduled");
-            await File.WriteAllTextAsync(stem + ".regions.csv", "M,Sur", CancellationToken.None);
+            await File.WriteAllTextAsync(stem + ".regions.csv", "M,Sur\nM,Muscat", CancellationToken.None);
             await worker.ScanAsync(tenant!, due.AddMinutes(65), CancellationToken.None);
             item = (await admin.GetFromJsonAsync<JsonElement>(Route)).GetProperty("items")[0];
             item.GetProperty("data").GetProperty("feed").GetProperty("fault").GetString().ShouldBe("mapping");
@@ -305,6 +306,84 @@ public sealed class ProductBoundaryTests(GhaylWebApplicationFactory factory)
             config["Insight:FeedDirectory"] = previous;
             directory.Delete(true);
         }
+    }
+
+    [Fact]
+    public async Task QueuedGrantRevocationStopsPendingSaveAndScheduledDelivery()
+    {
+        using var root = await _auth.CreateRootAdminClientAsync();
+        var tenantId = $"queue-{Guid.NewGuid().ToString("N")[..8]}";
+        using var admin = await ProvisionAsync(root, tenantId);
+        var unit = await UnitAsync(admin, await TypeAsync(admin));
+        var (client, ownerId) = await MemberAsync(admin, tenantId, reader: true, manager: true);
+        using var owner = client;
+        var grant = new { id = unit, userId = ownerId, permission = InsightPermissions.View,
+            includeDescendants = false, validFromUtc = TimeProvider.System.GetUtcNow().AddDays(-1) };
+        await PostIdAsync(admin, $"units/{unit}/grants", grant);
+        var manage = await PostIdAsync(admin, $"units/{unit}/grants", grant with { permission = InsightPermissions.Manage });
+
+        var config = factory.Services.GetRequiredService<IConfiguration>();
+        var previous = config["Insight:FeedDirectory"];
+        var directory = Directory.CreateTempSubdirectory();
+        try
+        {
+            config["Insight:FeedDirectory"] = directory.FullName;
+            var stem = Path.Combine(directory.FullName, Feed.FileStem(tenantId, unit));
+            await File.WriteAllTextAsync(stem + ".sales.csv", "2026-06-01,M,posted,OMR,1250", CancellationToken.None);
+            await File.WriteAllTextAsync(stem + ".regions.csv", "M,Muscat", CancellationToken.None);
+            var request = new { unitId = unit, code = "QUEUED", version = 0, action = "save", feed = true, intervalHours = 1,
+                from = "2026-06-01", until = "2026-07-01", metric = "posted-omr-v1", dimension = "region", approval = (string?)null };
+            using var preview = await owner.PostAsJsonAsync(Route, request);
+            preview.EnsureSuccessStatusCode();
+            var approval = (await preview.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("approval").GetString();
+            (await owner.PostAsJsonAsync(Route, request with { approval = approval })).EnsureSuccessStatusCode();
+            await File.WriteAllTextAsync(stem + ".sales.csv", "2026-06-01,M,posted,OMR,9000", CancellationToken.None);
+
+            await using var scope = factory.Services.CreateAsyncScope();
+            var provider = scope.ServiceProvider;
+            var tenant = await provider.GetRequiredService<IMultiTenantStore<AppTenantInfo>>().GetAsync(tenantId);
+            provider.GetRequiredService<IMultiTenantContextSetter>().MultiTenantContext = new MultiTenantContext<AppTenantInfo>(tenant);
+            var db = provider.GetRequiredService<InsightDbContext>();
+            var worker = provider.GetServices<IHostedService>().OfType<ScheduleWorker>().Single();
+            using var deadline = new CancellationTokenSource(TimeSpan.FromSeconds(25));
+            var ct = deadline.Token;
+            await using var transaction = await db.Database.BeginTransactionAsync(ct);
+            await Records.LockScopeAsync(db, tenantId, ct);
+            // Queue the real organization writer first. Observe waiters in PostgreSQL instead of
+            // assuming a particular request startup time or relying on a fixed sleep.
+            var revoke = admin.PostAsync($"/api/v1/organizations/units/{unit}/grants/{manage}/revoke", null, ct);
+            await WaitForWritersAsync(db, 1, ct);
+            var save = owner.PostAsJsonAsync(Route, NewRecord("Rejected", unit), ct);
+            var scheduled = worker.ScanAsync(tenant!, TimeProvider.System.GetUtcNow().AddHours(2), ct);
+            await WaitForWritersAsync(db, 3, ct);
+            await transaction.CommitAsync(ct);
+            (await revoke).EnsureSuccessStatusCode();
+            (await save).StatusCode.ShouldBe(HttpStatusCode.Forbidden);
+            await scheduled;
+            var items = (await owner.GetFromJsonAsync<JsonElement>(Route, ct)).GetProperty("items");
+            items.GetArrayLength().ShouldBe(1);
+            var snapshot = items[0].GetProperty("data");
+            snapshot.GetProperty("totalBaisa").GetInt64().ShouldBe(1250L);
+            snapshot.GetProperty("feed").GetProperty("fault").GetString().ShouldBe("denied");
+            snapshot.GetProperty("feed").GetProperty("intervalHours").GetInt32().ShouldBe(0);
+        }
+        finally
+        {
+            config["Insight:FeedDirectory"] = previous;
+            directory.Delete(true);
+        }
+    }
+
+    private static async Task WaitForWritersAsync(InsightDbContext db, int count, CancellationToken ct)
+    {
+        const string sql = """
+            SELECT COUNT(*)::int AS "Value"
+            FROM pg_locks holder JOIN pg_locks waiter USING (locktype, database, classid, objid, objsubid)
+            WHERE holder.pid = pg_backend_pid() AND holder.locktype = 'advisory'
+              AND holder.granted AND NOT waiter.granted
+            """;
+        while (await db.Database.SqlQueryRaw<int>(sql).SingleAsync(ct) < count)
+            await Task.Delay(40, ct);
     }
 
     private static object NewRecord(string label, Guid unitId = default) => new
@@ -322,7 +401,7 @@ public sealed class ProductBoundaryTests(GhaylWebApplicationFactory factory)
         write.StatusCode.ShouldBe(status);
     }
 
-    private async Task<(HttpClient Client, Guid Id)> MemberAsync(HttpClient admin, string tenantId, bool reader = false)
+    private async Task<(HttpClient Client, Guid Id)> MemberAsync(HttpClient admin, string tenantId, bool reader = false, bool manager = false)
     {
         string name = "member" + Guid.NewGuid().ToString("N")[..10];
         string email = $"{name}@example.com";
@@ -347,6 +426,8 @@ public sealed class ProductBoundaryTests(GhaylWebApplicationFactory factory)
             var role = new GhaylRole($"reader-{name}");
             (await roles.CreateAsync(role)).Succeeded.ShouldBeTrue();
             (await roles.AddClaimAsync(role, new Claim(ClaimConstants.Permission, InsightPermissions.View))).Succeeded.ShouldBeTrue();
+            if (manager)
+                (await roles.AddClaimAsync(role, new Claim(ClaimConstants.Permission, InsightPermissions.Manage))).Succeeded.ShouldBeTrue();
             (await users.AddToRoleAsync(member, role.Name!)).Succeeded.ShouldBeTrue();
         }
         return (await _auth.CreateAuthenticatedClientAsync(email, TestConstants.DefaultPassword, tenantId), Guid.Parse(member.Id));
