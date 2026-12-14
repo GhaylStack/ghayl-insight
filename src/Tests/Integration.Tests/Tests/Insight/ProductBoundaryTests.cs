@@ -355,11 +355,16 @@ public sealed class ProductBoundaryTests(GhaylWebApplicationFactory factory)
             await WaitForWritersAsync(db, 1, ct);
             var save = owner.PostAsJsonAsync(Route, NewRecord("Rejected", unit), ct);
             var scheduled = worker.ScanAsync(tenant!, TimeProvider.System.GetUtcNow().AddHours(2), ct);
-            await WaitForWritersAsync(db, 3, ct);
-            await transaction.CommitAsync(ct);
-            (await revoke).EnsureSuccessStatusCode();
-            (await save).StatusCode.ShouldBe(HttpStatusCode.Forbidden);
-            await scheduled;
+            async Task ReleaseQueueAsync()
+            {
+                await WaitForWritersAsync(db, 3, ct);
+                await transaction.CommitAsync(ct);
+            }
+            await Task.WhenAll(revoke, save, scheduled, ReleaseQueueAsync());
+            using var revoked = await revoke;
+            using var rejected = await save;
+            revoked.EnsureSuccessStatusCode();
+            rejected.StatusCode.ShouldBe(HttpStatusCode.Forbidden);
             var items = (await owner.GetFromJsonAsync<JsonElement>(Route, ct)).GetProperty("items");
             items.GetArrayLength().ShouldBe(1);
             var snapshot = items[0].GetProperty("data");
