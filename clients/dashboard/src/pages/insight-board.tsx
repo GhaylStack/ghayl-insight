@@ -40,7 +40,8 @@ export function ReportBoard({ units, reports, pending }: { units: Unit[]; report
 function Selection({ rows, pending }: { rows: Report[]; pending: boolean }) {
   const { t, i18n } = useTranslation("common");
   const [ids, setIds] = useState<string[]>([]);
-  const chosen = rows.filter(r => ids.includes(r.id));
+  const selected = new Map(rows.map(row => [row.id, row]));
+  const chosen = ids.flatMap(id => selected.get(id) ?? []);
   const first = chosen[0];
   // A code may be shared by different owners. Use the authorized report ID without exposing the owner.
   const name = (r: Report) => <bdi>{r.code}{rows.some(other => other.id !== r.id && other.code === r.code) &&
@@ -71,6 +72,7 @@ function Selection({ rows, pending }: { rows: Report[]; pending: boolean }) {
       <span role="status">{t("product.boardSelected")} <bdi>{chosen.length} / {limit}</bdi></span>
       <Button type="button" variant="outline" disabled={!chosen.length} onClick={() => setIds([])}>{t("product.boardClear")}</Button>
     </div>
+    <p className="text-sm">{t("product.boardPair")}</p>
     {first && <figure className="grid min-w-0 gap-3">
       <figcaption className="font-semibold">{t("product.total")} · {label(first)}</figcaption>
       <dl className="grid min-w-0 gap-3">
@@ -83,5 +85,65 @@ function Selection({ rows, pending }: { rows: Report[]; pending: boolean }) {
         </div>)}
       </dl>
     </figure>}
+    {chosen.length === 2 && <RegionalDifferences reference={first} comparison={chosen[1]}
+      swap={() => setIds([chosen[1].id, first.id])} />}
   </>;
+}
+
+function RegionalDifferences({ reference, comparison, swap }: {
+  reference: Report; comparison: Report; swap: () => void;
+}) {
+  const { t, i18n } = useTranslation("common");
+  const count = reference.data.metric === "posted-count-v1";
+  // Subtract integer baisa before formatting. An absent region and a reported zero
+  // contribute equally to the total, but have different meanings in the table.
+  const values = (report: Report) => new Map(report.data.groups.map(g => [g.name, count ? g.count : g.baisa]));
+  const left = values(reference);
+  const right = values(comparison);
+  const regions = [...new Set([...left.keys(), ...right.keys()])].map(name => {
+    const a = left.get(name);
+    const b = right.get(name);
+    return { name, a, b, difference: (b ?? 0) - (a ?? 0) };
+  }).sort((a, b) => Math.abs(b.difference) - Math.abs(a.difference) || a.name.localeCompare(b.name, i18n.language));
+  const digits = count ? 0 : 3;
+  const options = { minimumFractionDigits: digits, maximumFractionDigits: digits };
+  const plain = new Intl.NumberFormat(i18n.language, options);
+  const signed = new Intl.NumberFormat(i18n.language, { ...options, signDisplay: "exceptZero" });
+  const cell = (value?: number, delta = false) => value === undefined ? t("product.boardAbsent") :
+    <bdi>{(delta ? signed : plain).format(count ? value : value / 1000)}</bdi>;
+  const heading = (report: Report) => <>
+    <bdi dir="ltr" className="block">{report.code}</bdi>
+    {reference.code === comparison.code && <bdi dir="ltr" className="block text-xs font-normal">{report.id}</bdi>}
+  </>;
+  const sum = (values: Map<string, number>) => [...values.values()].reduce((total, current) => total + current, 0);
+  const a = sum(left);
+  const b = sum(right);
+  return <section className="grid min-w-0 gap-2 border-t pt-3" aria-label={t("product.boardRegions")}>
+    <div className="flex flex-wrap items-center justify-between gap-2">
+      <h3 className="font-semibold">{t("product.boardRegions")}</h3>
+      <Button type="button" variant="outline" onClick={swap}>{t("product.boardSwap")}</Button>
+    </div>
+    <p className="text-sm">{t("product.boardExplain")}</p>
+    <div className="max-h-96 overflow-auto rounded border" role="region" tabIndex={0} aria-label={t("product.regionChanges")}>
+      <table className="w-full text-sm tabular-nums [&_th]:p-2 [&_td]:p-2 [&_td]:text-end [&_th]:text-start">
+        <caption className="p-2 text-start font-medium" aria-live="polite">
+          {count ? t("product.count") : t("product.revenue") + " (OMR)"} · <bdi dir="ltr">{comparison.code}</bdi> − <bdi dir="ltr">{reference.code}</bdi>
+        </caption>
+        <thead className="sticky top-0 bg-[var(--color-muted)]"><tr>
+          <th scope="col">{t("product.region")}</th>
+          <th scope="col">{t("product.boardRef")}{heading(reference)}</th>
+          <th scope="col">{t("product.boardOther")}{heading(comparison)}</th>
+          <th scope="col">{t("product.boardDelta")}</th>
+        </tr></thead>
+        <tbody>{regions.map(row => <tr className="border-t" key={row.name}>
+          <th className="font-normal" scope="row"><bdi>{row.name}</bdi></th>
+          <td className="whitespace-nowrap">{cell(row.a)}</td><td className="whitespace-nowrap">{cell(row.b)}</td>
+          <td className="whitespace-nowrap font-medium">{cell(row.difference, true)}</td>
+        </tr>)}</tbody>
+        <tfoot className="border-t font-semibold"><tr>
+          <th scope="row">{t("product.total")}</th><td>{cell(a)}</td><td>{cell(b)}</td><td>{cell(b - a, true)}</td>
+        </tr></tfoot>
+      </table>
+    </div>
+  </section>;
 }

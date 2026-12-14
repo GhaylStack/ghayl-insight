@@ -256,5 +256,13 @@
   "product.mapDigest": "Mapping SHA-256",
   "product.changedMap": "Mapping changed. Review it again.",
   "product.feedError": "Check the period and feed files. Every sales key needs exactly one region.",
-  "product.layout": "Tile order"
+  "product.layout": "Tile order",
+  "product.boardRegions": "Regional differences",
+  "product.boardPair": "Select exactly two reports to see regional differences. The first selection is the reference.",
+  "product.boardRef": "Reference",
+  "product.boardOther": "Comparison",
+  "product.boardSwap": "Swap reports",
+  "product.boardDelta": "Difference",
+  "product.boardAbsent": "No group",
+  "product.boardExplain": "Comparison minus reference, largest absolute difference first. An absent group contributes zero to that report’s total."
 }

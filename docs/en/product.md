@@ -69,3 +69,9 @@ The records POST supports `feed: true`, `shared: false` and `intervalHours` of 0
 On the full report list, choose an authorized unit. With multiple results, compare up to four reports from the current page with matching dates, region filter, metric and region dimension. Check the source, revision and saved total or posted count. Empty and failed refreshes are excluded. Selection is temporary and clears when scope or eligibility changes.
 
 For duplicate codes, verify the report ID beside the code in the list and the result.
+
+## Trace a difference to a region
+
+Select exactly two eligible reports under **Compare reports**. Select the reference first. The regional table shows the second report minus the reference, sorted by the absolute size of the difference. **Swap reports** reverses the calculation. With three or four selections the chart stays available and the pairwise table closes.
+
+For example, Muscat moving from 2.001 to 2.000 OMR contributes −0.001 OMR. A Sohar group worth 1.000 OMR present only in the comparison brings the total difference to +0.999 OMR. **No group** means the report has no matching group. Its contribution to the sum is zero, while a reported zero is displayed numerically. Compare the source versions before interpreting differences. The comparison uses the saved groups on the current page and ignores temporary filters on individual report cards.

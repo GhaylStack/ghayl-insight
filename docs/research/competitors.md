@@ -36,3 +36,7 @@ Use a locally imported sales fixture. Define revenue as the sum of posted amount
 Use Arabic and English metric names sharing one ID. In RTL layouts mirror controls, isolate currency values and preserve chronological order. Provide a keyboard-readable table alongside the chart. Keep source data, report definitions and caches on the operator’s host.
 
 No arbitrary SQL, user expressions, unrestricted uploads or external data transfer in this slice. A timestamp describes source freshness. This workflow makes no real-time or forecasting guarantee.
+
+## Workflow review · 2026-12-14
+
+[Metabase’s query builder](https://www.metabase.com/docs/latest/questions/query-builder/editor) documents filtering and grouping summaries by dimension. Insight compares the already authorized regional aggregates of two compatible saved reports. The comparison makes absent groups explicit and tests a one-baisa difference separately from a posted-row difference. This is a documentation review only. No competitor code or assets were used.

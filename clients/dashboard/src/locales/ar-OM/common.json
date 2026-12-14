@@ -308,5 +308,13 @@
   "product.mapDigest": "بصمة الربط SHA-256",
   "product.changedMap": "تغيّر ربط المناطق. راجعه مجددًا.",
   "product.feedError": "تحقق من الفترة وملفّي المصدر. يجب ربط كل رمز مبيعات بمنطقة واحدة فقط.",
-  "product.layout": "ترتيب البطاقات"
+  "product.layout": "ترتيب البطاقات",
+  "product.boardRegions": "الفروق بين المناطق",
+  "product.boardPair": "اختر تقريرين فقط لعرض الفروق بين المناطق. يُستخدم التقرير الأول مرجعًا.",
+  "product.boardRef": "المرجع",
+  "product.boardOther": "المقارنة",
+  "product.boardSwap": "تبديل التقريرين",
+  "product.boardDelta": "الفرق",
+  "product.boardAbsent": "لا توجد مجموعة",
+  "product.boardExplain": "نطرح قيمة المرجع من قيمة المقارنة ونرتّب الفروق حسب القيمة المطلقة من الأكبر إلى الأصغر. إذا غابت المجموعة عن التقرير فلا تضيف شيئًا إلى إجماليه."
 }

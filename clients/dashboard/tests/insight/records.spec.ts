@@ -78,6 +78,46 @@ for (const language of ["en-US", "ar-OM"]) {
     await expect(page.getByRole("article")).toHaveCount(0);
   });
 
+  test(`regional differences distinguish missing groups and reported zeroes ${language}`, async ({ page }) => {
+    const ar = language === "ar-OM";
+    await page.setViewportSize({ width: ar ? 360 : 1280, height: 900 });
+    await seedAuthedSession(page, TEST_USER);
+    await page.addInitScript(dark => localStorage.setItem("GhaylInsight.theme", dark ? "dark" : "light"), ar);
+    await installShellMocks(page);
+    await mockJsonResponse(page, "**/api/v1/identity/permissions**", ["Permissions.Insight.Records.View"]);
+    const items = ["RIGHT", "LEFT", "OTHER", "ROW1", "ROW2"].map(code => {
+      const base = code === "LEFT" || code === "ROW1";
+      const groups = base ? [{ name: "Muscat", count: 5, baisa: 2001 }, { name: "ظفار", count: 1, baisa: 0 }]
+        : [{ name: "Muscat", count: 2, baisa: 2000 }, { name: "Sohar", count: 1, baisa: 1000 }];
+      return { id: code, code, unitId: "u", version: 1, owned: false, shared: true, history: [],
+        data: { metric: code.startsWith("ROW") ? "posted-count-v1" : "posted-omr-v1", dimension: "region",
+          datasetVersion: code, from: "2026-06-01", until: "2026-07-01", importedAt: "2026-07-02T08:00:00Z",
+          region: null, sourceRows: 6, totalBaisa: base ? 2001 : 3000, groups } };
+    });
+    await mockJsonResponse(page, "**/api/v1/insight/records**", { items, more: false, units: [{ id: "u", name: "Test" }] });
+    await page.goto("/insight?culture=" + language);
+    const board = page.getByRole("region", { name: ar ? "مقارنة التقارير" : "Compare reports" });
+    const toggle = (code: string) => board.getByRole("checkbox", { name: new RegExp(code) }).press("Space");
+    const table = board.getByRole("table");
+    const signed = new Intl.NumberFormat(language, { signDisplay: "exceptZero", minimumFractionDigits: 3, maximumFractionDigits: 3 });
+    const cells = (name: string) => table.locator("tbody tr").filter({ hasText: name }).locator("td");
+    await toggle("LEFT");
+    await expect(table).toHaveCount(0);
+    await toggle("RIGHT");
+    await expect(table.locator("tbody tr").first()).toContainText("Sohar");
+    await expect(cells("Muscat").last()).toHaveText(signed.format(-0.001));
+    await expect(cells("ظفار").nth(1)).toHaveText(ar ? "لا توجد مجموعة" : "No group");
+    await expect(cells("ظفار").first()).toHaveText(signed.format(0));
+    await expect(table.locator("tfoot td").last()).toHaveText(signed.format(0.999));
+    await board.getByRole("button", { name: ar ? "تبديل التقريرين" : "Swap reports" }).press("Enter");
+    await expect(table.locator("tfoot td").last()).toHaveText(signed.format(-0.999));
+    expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+    await toggle("OTHER");
+    await expect(table).toHaveCount(0);
+    for (const code of ["OTHER", "RIGHT", "LEFT", "ROW1", "ROW2"]) await toggle(code);
+    await expect(cells("Muscat").last()).toHaveText(new Intl.NumberFormat(language).format(-3));
+  });
+
   test(`owner compares authorized revisions over the same period ${language}`, async ({ page }, testInfo) => {
     await page.setViewportSize({ width: language === "ar-OM" ? 375 : 1280, height: 900 });
     await page.addInitScript(dark => localStorage.setItem("GhaylInsight.theme", dark ? "dark" : "light"), language === "ar-OM");
