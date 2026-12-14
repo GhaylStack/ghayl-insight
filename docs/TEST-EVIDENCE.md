@@ -203,3 +203,12 @@ The test-only commit was `c7bca7b8021a91dbd6f8c777a84cfc6e3f78e743`. The Release
 ```sh
 dotnet test src/Tests/Integration.Tests/Integration.Tests.csproj -c Release --no-restore -m:2 -p:BuildProjectReferences=false --filter "FullyQualifiedName~ProductBoundaryTests"
 ```
+
+## 2026-12-14 · Scoped writes, queued revocation and mapping failures
+
+Runtime `6db2534f1fb5977935d1946939b3208b1a75145d` and final test fixture `d62af743499f921b1d700d5b9d45897817a09ed0` on top of `067cd76`. Targeted Windows .NET Release builds used two logical processors and reused restored dependencies. The corrected API and DbMigrator were staged separately under `review-packages/extension/publish/insight-next`. Each host and its Insight module DLL reported `1.1.0+6db2534f1fb5977935d1946939b3208b1a75145d`. No running trial was replaced.
+
+- Insight module built with zero warnings and errors. The Release Insight.Tests command above passed 23/23. Duplicate or missing keys, malformed labels and a previously unseen sales key all triggered review immediately while retaining the approved fingerprint and totals. A temporarily unreadable feed keeps bounded retries.
+- Release Integration.Tests with the ProductBoundaryTests filter above passed 6/6, zero skips. The isolated PostgreSQL test held the same tenant transaction lock as the organization writer. It observed a pending Manage revocation, then both a pending manual save and scheduled run via pg_locks. After releasing the queue, the save returned 403 and the worker paused with a denied status, retaining 1,250 baisa despite a 9,000-baisa replacement.
+- Two concurrent scans and an immediate replay committed one update. A replacement lookup with two entries for the same key paused on its first scan. The test invoked the worker with controlled due times. It did not wait for the wall-clock timer. There were no UI or database schema changes.
+- Local evidence files in the staging directory are `module.log`, `unit.log`, `Api.log`, `DbMigrator.log` and `http.log`.
