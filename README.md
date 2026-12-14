@@ -2,18 +2,19 @@
   <a href="https://ghaylstack.github.io/ghayl-insight/index.en.html"><img src="branding/showcase/cover.svg" width="100%" alt="Ghayl Insight — Governed business analytics"></a>
 </p>
 
-<p align="center"><strong>See which sales count toward regional revenue.</strong><br>
-An analyst can turn a reviewed sales extract into a saved regional breakdown of posted Omani rial revenue.</p>
+<p align="center"><strong>Trace a reported total back to its source.</strong><br>
+Group posted sales by region and period. Check the last import before sharing the report and explain a discrepancy without rebuilding every branch total.</p>
 
 <p align="center">
-  <a href="https://ghaylstack.github.io/ghayl-insight/index.en.html#example"><strong>Try the interactive demo →</strong></a> ·
-  <a href="https://github.com/GhaylStack/ghayl-insight/archive/refs/heads/preview.zip"><strong>Download source ZIP</strong></a> ·
-  <a href="https://ghaylstack.github.io/ghayl-insight/docs/en/quickstart/"><strong>Run locally →</strong></a>
+  <a href="https://ghaylstack.github.io/ghayl-insight/index.en.html#case"><strong>Try the scenario →</strong></a> ·
+  <a href="https://github.com/GhaylStack/ghayl-insight/releases/download/source-2026.12/ghayl-insight-2026.12-source.zip"><strong>Download source ZIP</strong></a> ·
+  <a href="https://ghaylstack.github.io/ghayl-insight/index.en.html#start"><strong>Run locally →</strong></a>
+  · <a href="https://github.com/GhaylStack/ghayl-insight/releases/download/source-2026.12/ghayl-insight-2026.12-source.zip.sha256">SHA-256</a>
 </p>
 
 <p align="center">
   <a href="https://ghaylstack.github.io/ghayl-insight/index.en.html#modules">Features</a> ·
-  <a href="https://ghaylstack.github.io/ghayl-insight/index.en.html#case">Decision exercise</a> ·
+  <a href="https://ghaylstack.github.io/ghayl-insight/index.en.html#records">Sample records</a> ·
   <a href="https://ghaylstack.github.io/ghayl-insight/index.en.html#architecture">Architecture</a> ·
   <a href="https://ghaylstack.github.io/ghayl-insight/docs/en/">Developer handbook</a> ·
   <a href="START-HERE.md">Offline setup</a>
@@ -39,7 +40,9 @@ Use **Admin** for tenant settings and **Dashboard** for daily work. Open `/insig
 
 ### Try it in your browser
 
-[Open the example](https://ghaylstack.github.io/ghayl-insight/index.en.html). Switch the unit from revenue to posted rows. See why a region with higher sales can have the same number of entries. Reset to start again. The sample uses fictional data and needs no account.
+**[Quarter close](https://ghaylstack.github.io/ghayl-insight/index.en.html#case)** · The Muscat branch included a sale still under review. Filter by region and reconcile its spreadsheet with posted sales for the second quarter.
+
+[Additional exercise](https://ghaylstack.github.io/ghayl-insight/index.en.html#example). Switch the unit from revenue to posted rows. See why a region with higher sales can have the same number of entries. Reset to start again. The sample uses fictional data and needs no account.
 
 ### First task after local setup
 
@@ -75,9 +78,11 @@ Both web applications use an ASP.NET Core 11 API with tenant isolation and permi
 
 ### 1. Prepare your workspace
 
-Extract the [source ZIP](https://github.com/GhaylStack/ghayl-insight/archive/refs/heads/preview.zip) into a short path. Open `site/index.en.html` for the offline demo. To start the full application, use an isolated development environment. Install .NET SDK 11.0.101, Node.js 26.14.0 and Docker with Linux containers.
+Download the [2026.12 source](https://github.com/GhaylStack/ghayl-insight/releases/download/source-2026.12/ghayl-insight-2026.12-source.zip) and its [checksum](https://github.com/GhaylStack/ghayl-insight/releases/download/source-2026.12/ghayl-insight-2026.12-source.zip.sha256). [Verify the ZIP](START-HERE.md) before extraction.
 
-Start Docker first. Back up persistent data and keys before upgrading.
+Extract the ZIP into a short path. Open `site/index.en.html` for the offline demo. To start the full application, use an isolated development environment. Install .NET SDK 11.0.101, Node.js 26.14.0 and Docker with Linux containers. The bundled guide reflects the release. The [newer scenario](https://ghaylstack.github.io/ghayl-insight/index.en.html#case) is available online.
+
+Start Docker first. Before upgrading, back up persistent data and keys and review the [database ownership instructions](deploy/docker/README.md).
 
 ### 2. Check and run the source checkout
 
@@ -101,7 +106,11 @@ Use a non-root tenant without impersonation. Assign the role permissions and liv
 
 ## Release quality
 
-[GitHub Actions](https://github.com/GhaylStack/ghayl-insight/actions) · [Acceptance criteria](docs/ACCEPTANCE.md) · [Test evidence](docs/TEST-EVIDENCE.md) · [Release checklist](RELEASE-CHECKLIST.md)
+The [2026.12 source release](https://github.com/GhaylStack/ghayl-insight/releases/tag/source-2026.12) passed seven isolated checks, including database permissions and a write after restore. Site integrations, physical devices and live infrastructure were outside their scope.
+
+[Application tests](https://github.com/GhaylStack/ghayl-insight/actions/runs/49371661620) · [Deployment and recovery](https://github.com/GhaylStack/ghayl-insight/actions/runs/49371661743)
+
+[GitHub Actions](https://github.com/GhaylStack/ghayl-insight/actions) · [Acceptance criteria](docs/ACCEPTANCE.md) · [Historical test notes](docs/TEST-EVIDENCE.md) · [Release checklist](RELEASE-CHECKLIST.md)
 
 Before deployment, review the [known limitations](KNOWN-LIMITATIONS.md) and the [HTTPS deployment guide](docs/DEPLOY-HTTPS.md). Validate secrets, backups and recovery on the target system.
 
@@ -117,7 +126,7 @@ Before deployment, review the [known limitations](KNOWN-LIMITATIONS.md) and the 
 
 Build the local handbook with `npm ci --ignore-scripts` then `npm run docs:build`. Open `site/index.en.html`.
 
-[Competitor research](docs/research/competitors.md) · [Verification status](docs/TEST-EVIDENCE.md) · [GhaylStack 1.1.0](https://github.com/GhaylStack/ghaylstack/tree/8de49efb83121816f5842628946ce6a6096fc94b)
+[Competitor research](docs/research/competitors.md) · [Historical test notes](docs/TEST-EVIDENCE.md) · [GhaylStack 1.1.0](https://github.com/GhaylStack/ghaylstack/tree/8de49efb83121816f5842628946ce6a6096fc94b)
 
 [MIT license](LICENSE) · [NOTICE](NOTICE) · [Third-party notices](THIRD-PARTY-NOTICES.md)
 
