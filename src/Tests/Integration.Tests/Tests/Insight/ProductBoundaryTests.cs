@@ -270,19 +270,19 @@ public sealed class ProductBoundaryTests(GhaylWebApplicationFactory factory)
         {
             config["Insight:FeedDirectory"] = directory.FullName;
             var stem = Path.Combine(directory.FullName, Feed.FileStem(tenantId, unit));
-            File.WriteAllText(stem + ".sales.csv", "2026-06-01,M,posted,OMR,1250");
-            File.WriteAllText(stem + ".regions.csv", "M,Muscat");
+            await File.WriteAllTextAsync(stem + ".sales.csv", "2026-06-01,M,posted,OMR,1250", CancellationToken.None);
+            await File.WriteAllTextAsync(stem + ".regions.csv", "M,Muscat", CancellationToken.None);
             var request = new { unitId = unit, code = "FEED", version = 0, action = "save", feed = true, intervalHours = 1,
                 from = "2026-06-01", until = "2026-07-01", metric = "posted-omr-v1", dimension = "region", approval = (string?)null };
             using var preview = await admin.PostAsJsonAsync(Route, request);
             var approval = (await preview.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("approval").GetString();
-            var approved = request with { approval };
-            File.WriteAllText(stem + ".regions.csv", "M,Sur");
+            var approved = request with { approval = approval };
+            await File.WriteAllTextAsync(stem + ".regions.csv", "M,Sur", CancellationToken.None);
             (await admin.PostAsJsonAsync(Route, approved)).StatusCode.ShouldBe(HttpStatusCode.Conflict);
-            File.WriteAllText(stem + ".regions.csv", "M,Muscat");
+            await File.WriteAllTextAsync(stem + ".regions.csv", "M,Muscat", CancellationToken.None);
             (await admin.PostAsJsonAsync(Route, approved)).EnsureSuccessStatusCode();
             (await admin.PostAsJsonAsync(Route, approved)).StatusCode.ShouldBe(HttpStatusCode.Conflict);
-            File.WriteAllText(stem + ".sales.csv", "2026-06-01,M,posted,OMR,2000");
+            await File.WriteAllTextAsync(stem + ".sales.csv", "2026-06-01,M,posted,OMR,2000", CancellationToken.None);
 
             await using var scope = factory.Services.CreateAsyncScope();
             var tenant = await scope.ServiceProvider.GetRequiredService<IMultiTenantStore<AppTenantInfo>>().GetAsync(tenantId);
@@ -294,7 +294,7 @@ public sealed class ProductBoundaryTests(GhaylWebApplicationFactory factory)
             item.GetProperty("version").GetInt32().ShouldBe(2);
             item.GetProperty("data").GetProperty("totalBaisa").GetInt64().ShouldBe(2000L);
             item.GetProperty("history")[0].GetProperty("action").GetString().ShouldBe("scheduled");
-            File.WriteAllText(stem + ".regions.csv", "M,Sur");
+            await File.WriteAllTextAsync(stem + ".regions.csv", "M,Sur", CancellationToken.None);
             await worker.ScanAsync(tenant!, due.AddMinutes(65), CancellationToken.None);
             item = (await admin.GetFromJsonAsync<JsonElement>(Route)).GetProperty("items")[0];
             item.GetProperty("data").GetProperty("feed").GetProperty("fault").GetString().ShouldBe("mapping");

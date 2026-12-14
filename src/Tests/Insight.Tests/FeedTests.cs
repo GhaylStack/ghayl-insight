@@ -70,8 +70,8 @@ public sealed class FeedTests
             var feed = new Feed(config);
             var unit = Save.UnitId!.Value;
             var stem = Path.Combine(dir.FullName, Feed.FileStem("acme", unit));
-            File.WriteAllText(stem + ".sales.csv", Sales);
-            File.WriteAllText(stem + ".regions.csv", Lookup);
+            await File.WriteAllTextAsync(stem + ".sales.csv", Sales, TestContext.Current.CancellationToken);
+            await File.WriteAllTextAsync(stem + ".regions.csv", Lookup, TestContext.Current.CancellationToken);
             Task<ReviewedFeed?> Run(string tenant, Change change) =>
                 feed.LoadAsync(tenant, change.UnitId!.Value, null, change, Owner, Now, TestContext.Current.CancellationToken);
             Assert.NotNull(await Run("acme", Save));
@@ -80,7 +80,7 @@ public sealed class FeedTests
             Assert.Null(await Run("acme", Save with { Text = Sales }));
             Assert.Null(await Run("acme", Save with { Shared = true }));
             Assert.Null(await Run("acme", Save with { IntervalHours = -1 }));
-            Assert.Equal(Sales, File.ReadAllText(stem + ".sales.csv"));
+            Assert.Equal(Sales, await File.ReadAllTextAsync(stem + ".sales.csv", TestContext.Current.CancellationToken));
         }
         finally
         {
