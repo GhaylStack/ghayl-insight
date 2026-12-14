@@ -17,10 +17,10 @@ for (const language of ["en-US", "ar-OM"]) {
     await page.route("**/api/v1/insight/records**", route => {
       expect(route.request().method()).toBe("GET");
       if (revoked) return route.fulfill({ status: 403, json: {} });
-      const items = ["ONE", "TWO", "THREE", "FOUR", "FIVE", "COUNT", "WEST", "OLD", "DAY", "FILTER", "FAIL"]
+      const items = ["ONE", "TWO", "THREE", "FOUR", "FIVE", "COUNT", "WEST", "OLD", "DAY", "FILTER", "FAIL", "AX-01", "AX-02"]
         .filter(code => !hidden || code !== "TWO").map(code => {
           const amount = code === "ONE" ? version * 1000 : 4000;
-          return { id: code, code, unitId: code === "WEST" ? "b" : "a", version,
+          return { id: code, code: code.startsWith("AX-") ? "SHARED" : code, unitId: code === "WEST" ? "b" : "a", version,
             shared: true, owned: false, history: [], refreshFailed: code === "FAIL",
             data: {
               metric: code === "COUNT" ? "posted-count-v1" : "posted-omr-v1",
@@ -38,6 +38,13 @@ for (const language of ["en-US", "ar-OM"]) {
     const chart = board.getByRole("figure");
     const refresh = page.getByRole("button", { name: ar ? "تحديث" : "Refresh", exact: true });
     await expect(box("WEST|FAIL|OLD")).toHaveCount(0);
+    await expect(box("SHARED")).toHaveCount(2);
+    for (const id of ["AX-01", "AX-02"]) {
+      await box("SHARED.*" + id).check();
+      await expect(chart.locator("dt").filter({ hasText: id })).toHaveCount(1);
+    }
+    for (const id of ["AX-01", "AX-02"]) await box("SHARED.*" + id).uncheck();
+    await expect(chart).toHaveCount(0);
     await box("ONE").press("Space");
     for (const code of ["COUNT", "DAY", "FILTER"]) await expect(box(code)).toBeDisabled();
     for (const code of ["TWO", "THREE", "FOUR"]) await box(code).check();

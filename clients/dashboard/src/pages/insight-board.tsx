@@ -42,6 +42,9 @@ function Selection({ rows, pending }: { rows: Report[]; pending: boolean }) {
   const [ids, setIds] = useState<string[]>([]);
   const chosen = rows.filter(r => ids.includes(r.id));
   const first = chosen[0];
+  // A code may be shared by different owners. Use the authorized report ID without exposing the owner.
+  const name = (r: Report) => <bdi>{r.code}{rows.some(other => other.id !== r.id && other.code === r.code) &&
+    <span dir="ltr" className="text-sm"> · {r.id}</span>}</bdi>;
   const label = (r: Report) => r.data.metric === "posted-count-v1" ? t("product.count") : t("product.revenue") + " (OMR)";
   const count = first?.data.metric === "posted-count-v1";
   const format = new Intl.NumberFormat(i18n.language, count ? {} : { minimumFractionDigits: 3, maximumFractionDigits: 3 });
@@ -57,7 +60,7 @@ function Selection({ rows, pending }: { rows: Report[]; pending: boolean }) {
         return <label key={row.id} className="flex min-w-0 items-start gap-2 rounded border p-2">
           <input type="checkbox" className="mt-1" checked={checked} disabled={disabled}
             onChange={() => setIds(checked ? ids.filter(id => id !== row.id) : [...ids, row.id])} />
-          <span><bdi className="font-semibold">{row.code}</bdi> · {label(row)}
+          <span><span className="font-semibold">{name(row)}</span> · {label(row)}
             <span className="block text-sm">{t("product.from")} <bdi>{row.data.from}</bdi> · {t("product.until")} <bdi>{row.data.until}</bdi>
               {row.data.region && <> · <bdi>{row.data.region}</bdi></>}</span>
           </span>
@@ -72,7 +75,7 @@ function Selection({ rows, pending }: { rows: Report[]; pending: boolean }) {
       <figcaption className="font-semibold">{t("product.total")} · {label(first)}</figcaption>
       <dl className="grid min-w-0 gap-3">
         {chosen.map((row, index) => <div key={row.id}>
-          <dt><bdi>{row.code}</bdi> · {t("product.latest")} {row.version} · {t("product.version")} <bdi title={row.data.datasetVersion}>{row.data.datasetVersion.slice(0, 12)}</bdi></dt>
+          <dt>{name(row)} · {t("product.latest")} {row.version} · {t("product.version")} <bdi title={row.data.datasetVersion}>{row.data.datasetVersion.slice(0, 12)}</bdi></dt>
           <dd className="font-semibold tabular-nums"><bdi>{format.format(values[index])}</bdi>
             <div aria-hidden="true" className="h-3 rounded bg-[var(--color-primary)]"
               style={{ width: (maximum ? values[index] / maximum * 100 : 0) + "%" }} />
