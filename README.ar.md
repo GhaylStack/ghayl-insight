@@ -7,9 +7,9 @@
 
 <p align="center" dir="rtl">
   <a href="https://ghaylstack.github.io/ghayl-insight/#case"><strong>جرّب المثال ←</strong></a> ·
-  <a href="https://github.com/GhaylStack/ghayl-insight/releases/download/source-2026.12/ghayl-insight-2026.12-source.zip"><strong>نزّل المصدر ZIP</strong></a> ·
+  <a href="https://github.com/GhaylStack/ghayl-insight/archive/refs/tags/v1.0.0.zip"><strong>شفرة ZIP · v1.0.0</strong></a> ·
   <a href="https://ghaylstack.github.io/ghayl-insight/#start"><strong>شغّل التطبيق محليًا ←</strong></a>
-  · <a href="https://github.com/GhaylStack/ghayl-insight/releases/download/source-2026.12/ghayl-insight-2026.12-source.zip.sha256">SHA-256</a>
+  · <a href="CHANGELOG.md">سجل الإصدارات</a>
 </p>
 
 <p align="center" dir="rtl">
