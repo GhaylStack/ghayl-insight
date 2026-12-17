@@ -7,9 +7,9 @@ Group posted sales by region and period. Check the last import before sharing th
 
 <p align="center">
   <a href="https://ghaylstack.github.io/ghayl-insight/index.en.html#case"><strong>Try the scenario →</strong></a> ·
-  <a href="https://github.com/GhaylStack/ghayl-insight/releases/download/source-2026.12/ghayl-insight-2026.12-source.zip"><strong>Download source ZIP</strong></a> ·
+  <a href="https://github.com/GhaylStack/ghayl-insight/archive/refs/tags/v1.0.0.zip"><strong>Source ZIP · v1.0.0</strong></a> ·
   <a href="https://ghaylstack.github.io/ghayl-insight/index.en.html#start"><strong>Run locally →</strong></a>
-  · <a href="https://github.com/GhaylStack/ghayl-insight/releases/download/source-2026.12/ghayl-insight-2026.12-source.zip.sha256">SHA-256</a>
+  · <a href="CHANGELOG.md">Release history</a>
 </p>
 
 <p align="center">
